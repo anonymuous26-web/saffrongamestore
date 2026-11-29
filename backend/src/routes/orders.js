@@ -267,13 +267,9 @@ router.post("/", async (req, res) => {
           }
 
           const game = snapshot.data() || {};
-          const rawPrice = game.price;
+          const rawPrice = Number(game.price);
 
-          if (
-            typeof rawPrice !== "number" ||
-            !Number.isFinite(rawPrice) ||
-            rawPrice <= 0
-          ) {
+          if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
             throw new OrderValidationError(
               "A game has an invalid price. Please contact support."
             );
@@ -290,11 +286,12 @@ router.post("/", async (req, res) => {
             );
           }
 
-          if (game.stockCount != null) {
+          if (game.stockCount != null && game.stockCount !== "") {
+            const stockCount = Number(game.stockCount);
             if (
-              !Number.isSafeInteger(game.stockCount) ||
-              game.stockCount < 0 ||
-              game.stockCount < quantity
+              !Number.isSafeInteger(stockCount) ||
+              stockCount < 0 ||
+              stockCount < quantity
             ) {
               throw new OrderValidationError(
                 `${game.title || "A game"} does not have enough stock.`
@@ -620,5 +617,119 @@ router.post(
     }
   }
 );
+
+// POST /api/orders/:orderId/cancel (1-minute quick cancel window)
+router.post("/:orderId/cancel", async (req, res) => {
+  try {
+    const user = await verifyRequestUser(req);
+    if (!user?.uid) {
+      return res.status(401).json({ error: "Please sign in first." });
+    }
+
+    const { orderId } = req.params;
+    if (!orderId || orderId.includes("/")) {
+      return res.status(400).json({ error: "Invalid order reference." });
+    }
+
+    const orderRef = adminDb.collection(ORDERS_COLLECTION).doc(orderId);
+
+    await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists) {
+        throw Object.assign(new Error("Order not found."), { status: 404 });
+      }
+
+      const order = snap.data() || {};
+      if (order.userId !== user.uid) {
+        throw Object.assign(
+          new Error("You do not have permission to cancel this order."),
+          { status: 403 }
+        );
+      }
+
+      const pStatus = String(order.paymentStatus || "").toLowerCase();
+      const oStatus = String(order.status || "").toLowerCase();
+
+      if (pStatus === "verified" || oStatus === "verified") {
+        throw Object.assign(
+          new Error("Verified orders cannot be cancelled."),
+          { status: 409 }
+        );
+      }
+
+      if (pStatus === "cancelled" || oStatus === "cancelled") {
+        throw Object.assign(
+          new Error("This order is already cancelled."),
+          { status: 409 }
+        );
+      }
+
+      const createdMs = toMillis(order.createdAt);
+      if (createdMs && Date.now() - createdMs > 65 * 1000) {
+        throw Object.assign(
+          new Error("The 1-minute cancellation window has expired."),
+          { status: 409 }
+        );
+      }
+
+      tx.update(orderRef, {
+        status: "Cancelled",
+        paymentStatus: "cancelled",
+        cancelledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+
+    return res.json({
+      ok: true,
+      orderId,
+      status: "Cancelled",
+      paymentStatus: "cancelled",
+    });
+  } catch (error) {
+    const status = error?.status || 500;
+    if (status !== 500) {
+      return res.status(status).json({ error: error.message });
+    }
+    console.error("Cancel order failed:", error);
+    return res.status(500).json({ error: "Could not cancel the order." });
+  }
+});
+
+// DELETE /api/orders/:orderId (remove past order from user's history)
+router.delete("/:orderId", async (req, res) => {
+  try {
+    const user = await verifyRequestUser(req);
+    if (!user?.uid) {
+      return res.status(401).json({ error: "Please sign in first." });
+    }
+
+    const { orderId } = req.params;
+    if (!orderId || orderId.includes("/")) {
+      return res.status(400).json({ error: "Invalid order reference." });
+    }
+
+    const orderRef = adminDb.collection(ORDERS_COLLECTION).doc(orderId);
+    const snap = await orderRef.get();
+
+    if (!snap.exists) {
+      return res.status(404).json({ error: "Order not found." });
+    }
+
+    const order = snap.data() || {};
+    if (order.userId !== user.uid) {
+      return res
+        .status(403)
+        .json({ error: "You do not have permission to delete this order." });
+    }
+
+    await orderRef.delete();
+
+    return res.json({ ok: true, orderId });
+  } catch (error) {
+    console.error("Delete order failed:", error);
+    return res.status(500).json({ error: "Could not delete the order." });
+  }
+});
 
 export default router;

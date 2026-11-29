@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { db } from '@/firebase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -183,6 +184,7 @@ export function useCart() {
 }
 
 export function CartProvider({ children }) {
+  const router = useRouter();
   const { currentUser, loading: authLoading } = useAuth();
 
   const [cartItems, setCartItems] = useState([]);
@@ -344,21 +346,24 @@ export function CartProvider({ children }) {
 
         latestCartRef.current = nextCart;
         setCartItems(nextCart);
+        router.push('/checkout');
         return nextCart;
       }
 
       setCartError(null);
 
       try {
-        return await persistCart(userId, (items) =>
+        const result = await persistCart(userId, (items) =>
           addItem(items, game)
         );
+        router.push('/checkout');
+        return result;
       } catch (error) {
         setCartError(error?.message || 'Unable to add this game.');
         throw error;
       }
     },
-    [currentUser?.uid, persistCart]
+    [currentUser?.uid, persistCart, router]
   );
 
   const removeFromCart = useCallback(

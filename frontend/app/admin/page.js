@@ -20,6 +20,7 @@ import {
 
 import { useAuth } from "@/contexts/AuthContext";
 import RecentOrders from "@/components/admin/RecentOrders";
+import ExportOrdersButton from "@/components/admin/ExportOrdersButton";
 import { apiUrl } from "@/lib/api";
 
 const SHORTCUTS = [
@@ -306,20 +307,23 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={refreshDashboard}
-            disabled={loading || refreshing || authLoading}
-            className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-glass-border bg-card/70 px-4 py-3 text-sm font-semibold transition hover:border-cyan-300/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${
-                loading || refreshing ? "animate-spin" : ""
-              }`}
-              aria-hidden="true"
-            />
-            {loading || refreshing ? "Refreshing..." : "Refresh dashboard"}
-          </button>
+          <div className="flex w-full shrink-0 flex-wrap items-center gap-3 sm:w-auto">
+            <ExportOrdersButton label="Export Orders (.xlsx)" className="min-h-11 px-4 py-3 text-sm" />
+            <button
+              type="button"
+              onClick={refreshDashboard}
+              disabled={loading || refreshing || authLoading}
+              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl border border-glass-border bg-card/70 px-4 py-3 text-sm font-semibold transition hover:border-cyan-300/40 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${
+                  loading || refreshing ? "animate-spin" : ""
+                }`}
+                aria-hidden="true"
+              />
+              {loading || refreshing ? "Refreshing..." : "Refresh dashboard"}
+            </button>
+          </div>
         </div>
       </section>
 

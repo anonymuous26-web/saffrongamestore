@@ -29,7 +29,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import UpiQrBox from "@/components/payment/UpiQrBox";
 import { getAuth } from "firebase/auth";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
@@ -295,14 +295,24 @@ function Notice({ type = "error", children }) {
 }
 
 export default function CartSlideout({
-  cartItems = [],
-  onRemoveFromCart,
-  onUpdateQuantity,
+  cartItems: propCartItems,
+  onRemoveFromCart: propRemoveFromCart,
+  onUpdateQuantity: propUpdateQuantity,
 }) {
   const authContext = useAuth();
   const firebaseUser = authContext?.firebaseUser ?? null;
 
-  const { isCartOpen, setIsCartOpen } = useCart();
+  const {
+    cartItems: contextCartItems,
+    removeFromCart: contextRemoveFromCart,
+    updateQuantity: contextUpdateQuantity,
+    isCartOpen,
+    setIsCartOpen,
+  } = useCart();
+
+  const cartItems = propCartItems ?? contextCartItems;
+  const onRemoveFromCart = propRemoveFromCart ?? contextRemoveFromCart;
+  const onUpdateQuantity = propUpdateQuantity ?? contextUpdateQuantity;
 
   const [portalReady, setPortalReady] = useState(false);
 
@@ -1291,17 +1301,14 @@ const updateQuantity = useCallback(
               </SectionCard>
 
               <SectionCard>
-                <div className="mx-auto flex w-full max-w-[260px] items-center justify-center rounded-2xl bg-white p-4">
-                  <QRCodeSVG
-                    value={order.upiLink}
-                    size={220}
-                    level="H"
-                    includeMargin
-                    bgColor="#ffffff"
-                    fgColor="#090b12"
-                    title={`UPI payment QR for order ${order.reference}`}
-                  />
-                </div>
+                <UpiQrBox
+                  upiLink={order.upiLink}
+                  upiId={order.upiId}
+                  amount={order.totalAmount}
+                  orderRef={order.reference}
+                  size={220}
+                  showOpenApp={false}
+                />
 
                 <p className="mt-4 text-center text-xs leading-5 text-white/45">
                   Verify the merchant name and amount in your UPI app

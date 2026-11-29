@@ -13,6 +13,7 @@ import {
   ArrowRight,
   PackageCheck,
   CircleDollarSign,
+  Trash2,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -206,6 +207,8 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
 
   // Prevent a previous request from overwriting a newer request.
   const requestSequence = useRef(0);
@@ -383,6 +386,38 @@ export default function OrdersPage() {
   const handleRefresh = () => {
     if (!refreshing) {
       loadOrders({ silent: true });
+    }
+  };
+
+  const handleDeleteOrder = async (orderId) => {
+    if (!firebaseUser || !orderId || deletingId) return;
+
+    setDeletingId(orderId);
+    setError("");
+
+    try {
+      const token = await firebaseUser.getIdToken();
+      const response = await fetch(
+        apiUrl(`/api/orders/${encodeURIComponent(orderId)}`),
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "Could not delete this order.");
+      }
+
+      setOrders((prev) => prev.filter((item) => item.id !== orderId));
+      setConfirmDeleteId("");
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -579,9 +614,44 @@ export default function OrdersPage() {
               <OrderItem order={order} />
 
               <div className="mt-4 border-t border-glass-border/60 pt-4">
-                <div className="mb-3 flex items-center gap-2 text-xs text-secondary">
-                  <PackageCheck className="h-4 w-4 shrink-0" />
-                  Payment submission and verification
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-secondary">
+                    <PackageCheck className="h-4 w-4 shrink-0" />
+                    Payment submission and verification
+                  </div>
+
+                  {confirmDeleteId === order.id ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-red-300">
+                        Delete this order?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOrder(order.id)}
+                        disabled={deletingId === order.id}
+                        className="cursor-pointer rounded-lg border border-red-400/40 bg-red-500/20 px-2.5 py-1 text-xs font-semibold text-red-200 transition hover:bg-red-500/30 disabled:opacity-50"
+                      >
+                        {deletingId === order.id ? "Deleting..." : "Confirm"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId("")}
+                        disabled={deletingId === order.id}
+                        className="cursor-pointer rounded-lg border border-glass-border bg-card px-2.5 py-1 text-xs font-medium text-secondary transition hover:text-primary disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(order.id)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-glass-border bg-background/50 px-2.5 py-1 text-xs font-medium text-secondary transition hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete order
+                    </button>
+                  )}
                 </div>
 
                 <PaymentSubmissionForm

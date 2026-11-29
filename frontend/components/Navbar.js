@@ -34,7 +34,6 @@ import {
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
-import CartButton from "@/components/CartButton";
 
 const OPEN_CART_KEY = "openCartOnHome";
 const THEME_KEY = "nexus-theme";
@@ -238,7 +237,7 @@ export default function Navbar() {
 
       setSearchOpen(false);
       setMobileMenuOpen(false);
-      router.push(`/games?search=${encodeURIComponent(query)}`);
+      router.push(`/explore?search=${encodeURIComponent(query)}`);
     },
     [router, searchQuery]
   );
@@ -349,20 +348,8 @@ export default function Navbar() {
   const handleCartClick = useCallback(() => {
     setMobileMenuOpen(false);
     setProfileOpen(false);
-
-    if (pathname === "/") {
-      setIsCartOpen(true);
-      return;
-    }
-
-    try {
-      sessionStorage.setItem(OPEN_CART_KEY, "true");
-    } catch {
-      // Navigation still works without session storage.
-    }
-
-    router.push("/");
-  }, [pathname, router, setIsCartOpen]);
+    setIsCartOpen(true);
+  }, [setIsCartOpen]);
 
   // --------------------------------------------------
   // AUTHENTICATION
@@ -446,8 +433,8 @@ export default function Navbar() {
           "sticky top-0 z-40 w-full border-b",
           "border-glass-border transition-all duration-300",
           scrolled
-            ? "bg-black/90 shadow-[0_8px_35px_rgba(0,0,0,0.28)] backdrop-blur-2xl"
-            : "bg-black/70 backdrop-blur-xl",
+            ? "bg-background/90 shadow-[0_8px_35px_rgba(0,0,0,0.18)] backdrop-blur-2xl"
+            : "bg-background/75 backdrop-blur-xl",
         ].join(" ")}
       >
         {/* Neon top edge */}
@@ -521,42 +508,32 @@ export default function Navbar() {
             </nav>
 
             {/* ACTIONS */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              {/* Search */}
-              <button
-                ref={searchTriggerRef}
-                type="button"
-                onClick={openSearch}
-                aria-label="Search games"
-                title="Search games (Ctrl/Cmd + K)"
-                className="group flex h-10 w-10 items-center justify-center rounded-xl border border-transparent text-secondary transition hover:border-glass-border hover:bg-white/[0.05] hover:text-cyan-300 sm:w-auto sm:gap-2 sm:px-3"
-              >
-                <Search className="h-[18px] w-[18px]" />
-                <span className="hidden text-sm md:inline">Search</span>
-                <span className="hidden items-center gap-1 rounded-md border border-glass-border px-1.5 py-1 text-[10px] text-secondary xl:flex">
-                  <Command className="h-3 w-3" /> K
-                </span>
-              </button>
-
-              {/* Theme */}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {/* Day / Night Theme Toggle */}
               <button
                 type="button"
                 onClick={toggleTheme}
-                aria-label={`Switch to ${isDark ? "light" : "dark"} theme`}
-                title={`Switch to ${isDark ? "light" : "dark"} theme`}
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-secondary transition hover:bg-white/[0.05] hover:text-amber-300"
+                aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+                title={`Switch to ${isDark ? "light" : "dark"} mode`}
+                className="group inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-glass-border bg-card/80 px-3 text-xs font-semibold text-primary shadow-sm backdrop-blur-sm transition-all duration-200 hover:border-accent/50 hover:bg-accent/10"
               >
-                {isDark ? (
-                  <Sun className="h-[18px] w-[18px]" />
-                ) : (
-                  <Moon className="h-[18px] w-[18px]" />
-                )}
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors ${
+                    isDark
+                      ? "bg-accent/15 text-accent"
+                      : "bg-amber-400/20 text-amber-500"
+                  }`}
+                >
+                  {isDark ? (
+                    <Moon className="h-3.5 w-3.5" />
+                  ) : (
+                    <Sun className="h-3.5 w-3.5" />
+                  )}
+                </span>
+                <span className="hidden sm:inline">
+                  {isDark ? "Night" : "Day"}
+                </span>
               </button>
-
-              {/* Cart */}
-              <div className="flex h-10 items-center justify-center">
-                <CartButton onClick={handleCartClick} />
-              </div>
 
               <div className="mx-1 hidden h-7 w-px bg-glass-border sm:block" />
 
@@ -733,16 +710,6 @@ export default function Navbar() {
                 );
               })}
 
-              <button
-                type="button"
-                onClick={openSearch}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold text-secondary transition hover:bg-white/[0.04] hover:text-primary"
-              >
-                <Search className="h-5 w-5" />
-                Search games
-                <span className="ml-auto text-xs text-secondary">Ctrl K</span>
-              </button>
-
               {/* Mobile authentication */}
               {!currentUser ? (
                 <button
@@ -821,86 +788,6 @@ export default function Navbar() {
           </div>
         )}
       </header>
-
-      {/* SEARCH OVERLAY */}
-      {searchOpen && (
-        <div
-          className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/75 px-3 pb-8 pt-[12vh] backdrop-blur-md sm:px-4 sm:pt-[15vh]"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeSearch();
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="nexus-search-title"
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#0b101b] shadow-[0_0_80px_rgba(34,211,238,0.1)]"
-          >
-            <div className="border-b border-glass-border bg-gradient-to-r from-cyan-400/[0.07] to-violet-500/[0.07] px-4 py-4 sm:px-5">
-              <div className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-300">
-                <Sparkles className="h-3.5 w-3.5" />
-                Nexus discovery
-              </div>
-
-              <h2
-                id="nexus-search-title"
-                className="text-lg font-bold text-primary"
-              >
-                Find your next game
-              </h2>
-
-              <p className="mt-1 text-xs text-secondary">
-                Search the marketplace by game or keyword.
-              </p>
-            </div>
-
-            <form onSubmit={handleSearch} className="p-3 sm:p-4">
-              <div className="flex items-center gap-3 rounded-xl border border-glass-border bg-white/[0.03] px-3 transition focus-within:border-cyan-400/50 focus-within:ring-2 focus-within:ring-cyan-400/10 sm:px-4">
-                <Search className="h-5 w-5 shrink-0 text-cyan-300" />
-
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search games, editions, platforms..."
-                  aria-label="Search games"
-                  className="min-w-0 flex-1 bg-transparent py-3 text-sm text-primary outline-none placeholder:text-secondary"
-                />
-
-                <button
-                  type="button"
-                  onClick={closeSearch}
-                  aria-label="Close search"
-                  className="rounded-lg p-2 text-secondary transition hover:bg-white/[0.06] hover:text-primary"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <button
-                type="submit"
-                disabled={!searchQuery.trim()}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-sm font-bold text-black transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Search marketplace
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </form>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-glass-border px-4 py-3 sm:px-5">
-              <p className="text-[11px] text-secondary">
-                Press Enter to search.
-              </p>
-              <p className="text-[11px] text-secondary">
-                Esc to close · / to open search
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }

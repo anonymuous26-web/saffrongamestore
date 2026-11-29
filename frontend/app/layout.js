@@ -2,7 +2,7 @@
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import Navbar from "@/components/Navbar";
-import AIChatWidget from "@/components/AIChatWidget";
+import Footer from "@/components/Footer";
 import "./globals.css";
 
 export const metadata = {
@@ -19,11 +19,12 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>
+      <body className="flex min-h-screen flex-col">
         <AuthProvider>
           <CartProvider>
             <Navbar />
-            {children}
+            <div className="flex-1">{children}</div>
+            <Footer />
           </CartProvider>
         </AuthProvider>
       </body>

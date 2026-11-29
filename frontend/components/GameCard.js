@@ -359,13 +359,13 @@ export default function GameCard({
         </div>
 
         {/* Action buttons */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleWishlistToggle}
             disabled={wishlistLoading}
             aria-pressed={isWishlisted}
-            className="flex min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-3 text-sm font-semibold text-slate-300 transition-all hover:border-rose-300/30 hover:bg-rose-400/10 hover:text-rose-300 disabled:cursor-wait disabled:opacity-60"
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.035] px-3.5 py-3 text-sm font-semibold text-slate-300 transition-all hover:border-rose-300/30 hover:bg-rose-400/10 hover:text-rose-300 disabled:cursor-wait disabled:opacity-60"
           >
             <Heart
               size={16}
@@ -375,7 +375,7 @@ export default function GameCard({
               ].join(" ")}
             />
 
-            <span className="truncate">
+            <span className="whitespace-nowrap">
               {wishlistLoading
                 ? "Saving..."
                 : isWishlisted
@@ -388,7 +388,7 @@ export default function GameCard({
             type="button"
             onClick={handleAddToCart}
             disabled={cartLoading || isOutOfStock}
-            className="flex min-w-0 items-center justify-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-3 text-sm font-bold text-cyan-200 transition-all hover:border-cyan-200/60 hover:bg-cyan-300/20 hover:text-white hover:shadow-[0_0_22px_rgba(0,229,255,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
+            className="flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-4 py-3 text-sm font-bold text-cyan-200 transition-all hover:border-cyan-200/60 hover:bg-cyan-300/20 hover:text-white hover:shadow-[0_0_22px_rgba(0,229,255,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-none"
           >
             {cartLoading ? (
               <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" />
@@ -396,7 +396,7 @@ export default function GameCard({
               <ShoppingCart className="h-4 w-4 shrink-0" />
             )}
 
-            <span className="truncate">
+            <span>
               {cartLoading
                 ? "Adding..."
                 : isOutOfStock

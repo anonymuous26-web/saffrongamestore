@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
+import ExportOrdersButton from "@/components/admin/ExportOrdersButton";
 import { apiUrl } from "@/lib/api";
 
 function formatDate(value) {
@@ -264,18 +265,21 @@ export default function AdminOrdersPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => loadSubmissions({ silent: true })}
-          disabled={refreshing || Boolean(busyId)}
-          className="inline-flex items-center gap-2 rounded-lg border border-glass-border px-4 py-2 text-sm font-medium transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-            aria-hidden="true"
-          />
-          {refreshing ? "Refreshing…" : "Refresh"}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <ExportOrdersButton label="Export Excel (.xlsx)" />
+          <button
+            type="button"
+            onClick={() => loadSubmissions({ silent: true })}
+            disabled={refreshing || Boolean(busyId)}
+            className="inline-flex items-center gap-2 rounded-lg border border-glass-border px-4 py-2 text-sm font-medium transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
       </header>
 
       <div className="mb-6 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-200">

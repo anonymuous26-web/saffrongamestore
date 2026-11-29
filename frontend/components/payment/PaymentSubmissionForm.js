@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl } from "@/lib/api";
+import UpiQrBox from "@/components/payment/UpiQrBox";
 
 export default function PaymentSubmissionForm({ order, onSubmitted }) {
   const { firebaseUser } = useAuth();
   const [utr, setUtr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -16,12 +18,17 @@ export default function PaymentSubmissionForm({ order, onSubmitted }) {
     order.paymentSubmission?.status === "submitted";
   const isPaid =
     order.paymentStatus === "verified" || order.status === "Verified";
-  if (alreadySubmitted || isPaid) {
+  const isCancelled =
+    order.paymentStatus === "cancelled" || order.status === "Cancelled";
+
+  if (alreadySubmitted || isPaid || isCancelled) {
     return (
       <p className="mt-3 text-sm text-secondary">
         {isPaid
           ? "Payment verified."
-          : "Payment details submitted. Awaiting admin verification."}
+          : isCancelled
+            ? "This order was cancelled."
+            : "Payment details submitted. Awaiting admin verification."}
       </p>
     );
   }
@@ -65,7 +72,26 @@ export default function PaymentSubmissionForm({ order, onSubmitted }) {
       onSubmit={submit}
       className="mt-4 space-y-3 border-t border-glass-border/50 pt-4"
     >
-      <h4 className="font-semibold">Submit UPI payment details</h4>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="font-semibold">Submit UPI payment details</h4>
+        <button
+          type="button"
+          onClick={() => setShowQr((prev) => !prev)}
+          className="rounded-lg border border-glass-border bg-white/5 px-3 py-1.5 text-xs font-medium text-accent transition hover:bg-white/10"
+        >
+          {showQr ? "Hide Payment QR" : "Show / Download Payment QR"}
+        </button>
+      </div>
+      {showQr && (
+        <div className="rounded-xl border border-glass-border/50 bg-background/40 p-4">
+          <UpiQrBox
+            amount={order.totalAmount}
+            orderRef={order.id}
+            size={180}
+            compact
+          />
+        </div>
+      )}
       <p className="text-sm text-secondary">
         Order amount: <strong>₹{Number(order.totalAmount || 0).toFixed(2)}</strong>.
         Enter the UTR/transaction reference from your UPI app. The order remains
