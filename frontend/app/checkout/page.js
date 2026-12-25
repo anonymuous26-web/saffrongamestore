@@ -56,6 +56,16 @@ export default function CheckoutPage() {
   const [promoLoading, setPromoLoading] = useState(false);
   const [promoError, setPromoError] = useState("");
   const [copiedRef, setCopiedRef] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  const [consentChecked, setConsentChecked] = useState(false);
+
+  useEffect(() => {
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    setIdempotencyKey(generated);
+  }, [cartItems]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -189,8 +199,11 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           code,
           items: safeItems.map((item) => ({
-            productId: item.id,
-            id: item.id,
+            gameId: item.gameId || item.id,
+            productId: item.gameId || item.id,
+            id: item.gameId || item.id,
+            variantId: item.variantId || undefined,
+            bundleId: item.bundleId || undefined,
             quantity: Number(item.quantity) || 1,
           })),
         }),
@@ -260,6 +273,13 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (!consentChecked) {
+      setError(
+        "Please confirm that you are 18+ years old and accept the Terms, Privacy Policy (DPDP Act), and Refund Policy."
+      );
+      return;
+    }
+
     if (safeItems.some(
       (item) =>
         typeof item.id !== "string" ||
@@ -287,10 +307,13 @@ export default function CheckoutPage() {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${idToken}`,
+          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
         },
         body: JSON.stringify({
           items: safeItems.map((item) => ({
-            gameId: item.id,
+            gameId: item.gameId || item.id,
+            variantId: item.variantId || undefined,
+            bundleId: item.bundleId || undefined,
             quantity: Number(item.quantity),
           })),
           ...(promoApplied?.code ? { promoCode: promoApplied.code } : {}),
@@ -641,7 +664,7 @@ export default function CheckoutPage() {
             Nexus Gaming Marketplace
           </p>
 
-          <h1 className="text-3xl font-bold text-white sm:text-4xl">
+          <h1 className="text-3xl font-bold text-primary sm:text-4xl">
             Secure checkout
           </h1>
 
@@ -713,6 +736,8 @@ export default function CheckoutPage() {
                           <img
                             src={item.imageUrl}
                             alt={item.title || item.name || "Game"}
+                            loading="lazy"
+                            decoding="async"
                             className="h-14 w-20 shrink-0 rounded-xl border border-glass-border/60 object-cover"
                           />
                         )}
@@ -942,10 +967,41 @@ export default function CheckoutPage() {
               </div>
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-3">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-glass-border bg-background/60 p-3 text-xs leading-5 text-secondary">
+                  <input
+                    type="checkbox"
+                    checked={consentChecked}
+                    onChange={(e) => setConsentChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#FF6A00]"
+                  />
+                  <span>
+                    I confirm I am <strong className="text-primary">18+</strong>{" "}
+                    and agree to the{" "}
+                    <Link href="/terms" className="text-accent hover:underline">
+                      Terms
+                    </Link>
+                    ,{" "}
+                    <Link
+                      href="/privacy-policy"
+                      className="text-accent hover:underline"
+                    >
+                      Privacy Policy (DPDP Act)
+                    </Link>
+                    , and{" "}
+                    <Link
+                      href="/refund-policy"
+                      className="text-accent hover:underline"
+                    >
+                      Refund Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+
                 <button
                   type="submit"
-                  disabled={loading || !safeItems.length}
-                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 px-5 py-3.5 font-bold text-slate-950 shadow-[0_0_24px_rgba(0,229,255,0.25)] transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={loading || !safeItems.length || !consentChecked}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading && (
                     <span

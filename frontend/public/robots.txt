@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+
+Sitemap: https://nexusgaming.in/sitemap.xml
+Sitemap: https://nexusgaming.in/sitemap.txt

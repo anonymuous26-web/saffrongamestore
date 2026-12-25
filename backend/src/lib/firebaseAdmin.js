@@ -90,11 +90,26 @@ export const adminDb = getFirestore(app);
 // Configure FIREBASE_STORAGE_BUCKET (for example, project-id.appspot.com).
 export const adminStorage = getStorage(app);
 
+function extractSessionCookie(request) {
+  let cookieHeader = "";
+  if (typeof request?.headers?.get === "function") {
+    cookieHeader = request.headers.get("cookie") ?? "";
+  } else if (typeof request?.headers?.cookie === "string") {
+    cookieHeader = request.headers.cookie;
+  }
+  if (!cookieHeader) return "";
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === "nexus_session") {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return "";
+}
+
 /**
- * Verifies the Firebase ID token supplied in the Authorization header.
- *
- * Supports both Express request objects (`req.headers.authorization`)
- * and Web Fetch Request objects (`request.headers.get("authorization")`).
+ * Verifies the Firebase ID token (Authorization: Bearer) or HttpOnly session cookie.
  */
 export async function verifyRequestUser(request) {
   let authorization = "";
@@ -105,36 +120,27 @@ export async function verifyRequestUser(request) {
     authorization = request.headers.authorization;
   }
 
-  if (!authorization) {
-    return null;
-  }
-
-  // Require exactly one bearer token value.
-  const match = authorization.match(
-    /^Bearer\s+(\S+)$/i
-  );
-
-  if (!match) {
-    return null;
-  }
-
-  const idToken = match[1];
-
-  try {
-    // Check token validity and whether it has been revoked.
-    const decodedToken = await adminAuth.verifyIdToken(
-      idToken,
-      true
-    );
-
-    if (!decodedToken.uid) {
+  if (authorization) {
+    const match = authorization.match(/^Bearer\s+(\S+)$/i);
+    if (!match) return null;
+    try {
+      const decodedToken = await adminAuth.verifyIdToken(match[1], true);
+      return decodedToken?.uid ? decodedToken : null;
+    } catch {
       return null;
     }
+  }
 
-    return decodedToken;
+  const sessionCookie = extractSessionCookie(request);
+  if (!sessionCookie) return null;
+
+  try {
+    const decodedSession = await adminAuth.verifySessionCookie(
+      sessionCookie,
+      true
+    );
+    return decodedSession?.uid ? decodedSession : null;
   } catch {
-    // Invalid, expired, revoked, or otherwise unverifiable tokens
-    // must never be treated as authenticated users.
     return null;
   }
 }

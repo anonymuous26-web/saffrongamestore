@@ -1,13 +1,45 @@
-
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
+import AnnouncementStrip from "@/components/AnnouncementStrip";
 import Navbar from "@/components/Navbar";
+import PageTransition from "@/components/PageTransition";
 import Footer from "@/components/Footer";
+import ConsentBanner from "@/components/ConsentBanner";
+import AnalyticsTracker from "@/components/AnalyticsTracker";
 import "./globals.css";
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://nexusgaming.in";
+
 export const metadata = {
-  title: "Nexus Gaming Marketplace",
-  description: "Discover and manage your gaming marketplace purchases.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Nexus Gaming Marketplace | Digital PC & Console Games",
+    template: "%s | Nexus Gaming Marketplace",
+  },
+  description:
+    "Discover and purchase digital PC, PlayStation, and Xbox game editions in INR with server-verified UPI checkout and dedicated support.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/icon.svg",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Nexus Gaming Marketplace",
+    title: "Nexus Gaming Marketplace | Digital PC & Console Games",
+    description:
+      "Digital PC, PlayStation & Xbox game editions in INR with verified UPI checkout.",
+    url: SITE_URL,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Nexus Gaming Marketplace",
+    description:
+      "Digital PC, PlayStation & Xbox game editions in INR with verified UPI checkout.",
+  },
 };
 
 export const viewport = {
@@ -19,12 +51,15 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="flex min-h-screen flex-col">
+      <body className="flex min-h-screen flex-col bg-background text-primary">
         <AuthProvider>
           <CartProvider>
+            <AnnouncementStrip />
             <Navbar />
-            <div className="flex-1">{children}</div>
+            <PageTransition>{children}</PageTransition>
             <Footer />
+            <ConsentBanner />
+            <AnalyticsTracker />
           </CartProvider>
         </AuthProvider>
       </body>

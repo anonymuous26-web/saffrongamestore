@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { auth, db } from "@/firebase";
+import { apiUrl } from "@/lib/api";
 
 import {
   GoogleAuthProvider,
@@ -211,6 +212,19 @@ export function AuthProvider({ children }) {
     try {
       const result = await signInWithPopup(auth, provider);
 
+      // Establish HttpOnly Secure session cookie in the background.
+      result.user
+        ?.getIdToken()
+        .then((idToken) =>
+          fetch(apiUrl("/api/auth/session"), {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idToken }),
+          })
+        )
+        .catch(() => {});
+
       // The auth-state listener will populate both context states.
       // Return the real Firebase User to callers that need it.
       return result.user;
@@ -230,6 +244,10 @@ export function AuthProvider({ children }) {
     setAuthError(null);
 
     try {
+      await fetch(apiUrl("/api/auth/logout"), {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => {});
       await signOut(auth);
       setFirebaseUser(null);
       setCurrentUser(null);

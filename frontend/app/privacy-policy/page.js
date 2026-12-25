@@ -1,81 +1,131 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "Privacy Policy | Nexus Gaming Marketplace",
+  title: "Privacy Policy (DPDP Act 2023) | Nexus Gaming Marketplace",
   description:
-    "How Nexus Gaming Marketplace collects, uses, and protects your account and order information.",
+    "DPDP Act 2023 compliant privacy policy for Nexus Gaming Marketplace.",
 };
 
 export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-4xl px-4 py-12">
-      <div className="rounded-2xl border border-glass-border/50 bg-card/60 p-6 sm:p-10">
+      <div className="rounded-2xl border border-glass-border bg-card p-6 sm:p-10">
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-accent">
-          Legal
+          Legal &bull; DPDP Act, 2023
         </p>
-        <h1 className="mb-4 text-3xl font-bold text-primary">Privacy Policy</h1>
+        <h1 className="mb-2 text-3xl font-bold text-primary">Privacy Policy</h1>
         <p className="mb-8 text-sm text-secondary">
-          Last updated: November 2026
+          Last updated: December 2026 &bull; Compliant with the Digital Personal
+          Data Protection (DPDP) Act, 2023 (India)
         </p>
 
         <div className="space-y-6 text-sm leading-7 text-secondary">
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              1. Information We Collect
+              1. Data Fiduciary &amp; Purpose Limitation
             </h2>
             <p>
-              When you sign in with Google and place an order on Nexus Gaming
-              Marketplace, we collect your name, email address, Firebase user
-              ID, order items, and any UPI transaction reference (UTR) you
-              submit for payment verification.
+              <strong>Nexus Gaming Marketplace</strong> acts as the Data
+              Fiduciary for personal data collected on this platform. We collect
+              only the minimum data strictly necessary: your Google account
+              display name, email address, Firebase user ID, order line items,
+              and UPI transaction reference (UTR) submitted for payment
+              verification.
             </p>
           </section>
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              2. How We Use Your Information
+              2. Age Restriction (18+ Only) &amp; Children&apos;s Data
             </h2>
             <p>
-              We use your information strictly to create and track your orders,
-              verify manual UPI payments, deliver purchased digital access
-              credentials, and provide customer support via WhatsApp or email.
+              In compliance with <strong>Section 9 of the DPDP Act, 2023</strong>
+              , this marketplace is intended strictly for users aged{" "}
+              <strong>18 years and older</strong>. Persons under 18 may not
+              register, submit personal data, or place orders without verifiable
+              parent/legal guardian consent.
             </p>
           </section>
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              3. Data Storage &amp; Security
+              3. Cookies &amp; Consent Withdrawal
             </h2>
             <p>
-              Authentication is handled securely through Google Firebase
-              Authentication. Order records are stored in Google Cloud
-              Firestore with server-enforced access rules so only you and
-              authorized store administrators can view your orders.
+              We use strictly necessary <code>HttpOnly</code>,{" "}
+              <code>Secure</code>, and <code>SameSite</code> session cookies for
+              authentication and optional preference storage for UI theme and
+              recently viewed titles. You may modify or withdraw your cookie
+              consent at any time using the{" "}
+              <strong>Cookie Preferences</strong> link in the website footer.
             </p>
           </section>
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              4. Third-Party Services
+              4. Your Rights as a Data Principal (DPDP Act Sections 11–14)
             </h2>
-            <p>
-              We do not sell or rent your personal data. Payments are made
-              directly through your chosen UPI application; we do not store your
-              UPI PIN, bank credentials, or card numbers.
-            </p>
+            <ul className="list-disc space-y-1.5 pl-5">
+              <li>
+                <strong>Right to Access:</strong> Request a summary of personal
+                data processed and order history associated with your account.
+              </li>
+              <li>
+                <strong>Right to Correction &amp; Erasure:</strong> Request
+                correction of inaccurate profile data or erasure of personal
+                data no longer required for legal, tax, or fraud-audit
+                obligations.
+              </li>
+              <li>
+                <strong>Right to Grievance Redressal:</strong> Escalate any
+                privacy or data concern to our designated Grievance Officer.
+              </li>
+              <li>
+                <strong>Right to Nominate:</strong> Nominate another individual
+                to exercise your rights in the event of incapacity.
+              </li>
+            </ul>
           </section>
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              5. Contact Us
+              5. Data Security &amp; Retention
             </h2>
             <p>
-              If you have questions about your data or wish to request deletion
-              of your account records, please reach out via our{" "}
+              We never sell or rent your personal data, and we never store UPI
+              PINs or banking passwords. Read our full{" "}
+              <Link
+                href="/data-security"
+                className="text-accent hover:underline"
+              >
+                Data Security
+              </Link>{" "}
+              page for technical safeguards.
+            </p>
+          </section>
+
+          <section className="rounded-xl border border-glass-border bg-background p-5">
+            <h2 className="mb-2 text-lg font-semibold text-primary">
+              6. Grievance Officer &amp; Timings
+            </h2>
+            <p>
+              <strong>Designation:</strong> Grievance Officer, Nexus Gaming
+              Marketplace
+              <br />
+              <strong>Working Hours / Timings:</strong> Monday to Saturday,
+              10:00 AM – 7:00 PM IST (closed on public holidays)
+              <br />
+              <strong>Response SLA:</strong> Acknowledgment within 24 hours;
+              final resolution within 15 business days
+              <br />
+              <strong>Contact Channels:</strong>{" "}
+              <Link href="/support" className="text-accent hover:underline">
+                Support Ticket Portal
+              </Link>{" "}
+              or{" "}
               <Link href="/contact" className="text-accent hover:underline">
-                Contact page
+                Contact Page
               </Link>
-              .
             </p>
           </section>
         </div>

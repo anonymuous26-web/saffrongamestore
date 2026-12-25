@@ -3,6 +3,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue, toMillis } from "../../lib/serialize.js";
+import { restoreOrderStockInTx } from "../../lib/inventory.js";
+import { recordAdminAudit } from "../../lib/audit.js";
 
 const router = express.Router();
 
@@ -100,9 +102,39 @@ router.patch("/:orderId", async (req, res) => {
       }
 
       const approved = decision === "approve";
-      tx.update(ref, {
+      let stockRestored = Boolean(order.stockRestored);
+      if (!approved) {
+        const restored = await restoreOrderStockInTx(tx, order);
+        if (restored) stockRestored = true;
+      }
+      const prevTimeline = Array.isArray(order.timeline) ? order.timeline : [];
+      const rawFulfillment = body.fulfillment;
+      const fulfillmentPayload =
+        approved && rawFulfillment && typeof rawFulfillment === "object"
+          ? {
+              instructions: String(rawFulfillment.instructions || "").trim().slice(0, 1500),
+              accessCode: String(rawFulfillment.accessCode || "").trim().slice(0, 500),
+              notes: String(rawFulfillment.notes || "").trim().slice(0, 500),
+              deliveredAt: Date.now(),
+            }
+          : null;
+
+      const patch = {
         paymentStatus: approved ? "verified" : "rejected",
         status: approved ? "Verified" : "Rejected",
+        stockRestored,
+        reviewNote: note || null,
+        reviewedBy: auth.user.uid,
+        reviewedByEmail: auth.user.email || null,
+        reviewedAt: FieldValue.serverTimestamp(),
+        timeline: [
+          ...prevTimeline,
+          {
+            status: approved ? "Verified & Fulfilled" : "Rejected",
+            at: Date.now(),
+            note: note || (approved ? "Payment verified by admin" : "Payment rejected"),
+          },
+        ],
         paymentSubmission: {
           ...order.paymentSubmission,
           status: approved ? "approved" : "rejected",
@@ -112,13 +144,33 @@ router.patch("/:orderId", async (req, res) => {
           reviewedAt: FieldValue.serverTimestamp(),
         },
         updatedAt: FieldValue.serverTimestamp(),
-      });
+      };
+      if (
+        fulfillmentPayload &&
+        (fulfillmentPayload.instructions ||
+          fulfillmentPayload.accessCode ||
+          fulfillmentPayload.notes)
+      ) {
+        patch.fulfillment = fulfillmentPayload;
+      }
+
+      tx.update(ref, patch);
       return {
         orderId,
         paymentStatus: approved ? "verified" : "rejected",
         status: approved ? "Verified" : "Rejected",
       };
     });
+
+    await recordAdminAudit({
+      adminUid: auth.user.uid,
+      adminEmail: auth.user.email,
+      action: decision === "approve" ? "verify_payment" : "reject_payment",
+      targetType: "order",
+      targetId: orderId,
+      summary: `${decision === "approve" ? "Approved" : "Rejected"} payment for ${orderId}`,
+    });
+
     return res.json({ ok: true, ...result });
   } catch (error) {
     const status = error?.status || 500;

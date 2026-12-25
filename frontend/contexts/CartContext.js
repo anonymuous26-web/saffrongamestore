@@ -83,11 +83,19 @@ function normalizeCart(items) {
 }
 
 function addItem(items, game) {
-  const id = getGameId(game?.id);
+  const baseId = getGameId(game?.gameId || game?.id || game?.bundleId);
 
-  if (!id || id.includes('/')) {
+  if (!baseId || baseId.includes('/')) {
     throw new Error('A valid game ID is required.');
   }
+
+  const variantId = game?.variantId ? String(game.variantId).trim() : null;
+  const bundleId = game?.bundleId ? String(game.bundleId).trim() : null;
+  const id = bundleId
+    ? `bundle__${bundleId}`
+    : variantId
+      ? `${baseId}__${variantId}`
+      : baseId;
 
   const existing = items.find((item) => item.id === id);
 
@@ -142,6 +150,9 @@ function addItem(items, game) {
     {
       ...game,
       id,
+      gameId: bundleId ? null : baseId,
+      variantId,
+      bundleId,
       price,
       quantity: 1,
     },
@@ -384,12 +395,18 @@ export function CartProvider({ children }) {
       }
 
       setCartError(null);
+      const previousCart = latestCartRef.current;
+      const optimisticCart = previousCart.filter((item) => item.id !== id);
+      latestCartRef.current = optimisticCart;
+      setCartItems(optimisticCart);
 
       try {
         return await persistCart(userId, (items) =>
           items.filter((item) => item.id !== id)
         );
       } catch (error) {
+        latestCartRef.current = previousCart;
+        setCartItems(previousCart);
         setCartError(error?.message || 'Unable to remove this game.');
         throw error;
       }
@@ -455,10 +472,20 @@ export function CartProvider({ children }) {
       }
 
       setCartError(null);
+      const previousCart = latestCartRef.current;
+      try {
+        const optimisticCart = validateCart(
+          normalizeCart(transform(normalizeCart(previousCart)))
+        );
+        latestCartRef.current = optimisticCart;
+        setCartItems(optimisticCart);
+      } catch {}
 
       try {
         return await persistCart(userId, transform);
       } catch (error) {
+        latestCartRef.current = previousCart;
+        setCartItems(previousCart);
         setCartError(error?.message || 'Unable to update quantity.');
         throw error;
       }

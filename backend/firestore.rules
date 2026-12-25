@@ -93,6 +93,39 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // BUNDLES
+    match /bundles/{bundleId} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    // VERIFIED PURCHASE REVIEWS
+    match /reviews/{reviewId} {
+      allow read: if resource.data.status != 'hidden';
+      allow create, update, delete: if false;
+    }
+
+    // SUPPORT TICKETS
+    match /supportTickets/{ticketId} {
+      allow read: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    // COUPON REDEMPTIONS, STOCK ALERTS & ADMIN AUDIT LOGS (server-only)
+    match /couponRedemptions/{id} {
+      allow read, write: if false;
+    }
+    match /stockAlerts/{id} {
+      allow read, write: if false;
+    }
+    match /adminAuditLogs/{id} {
+      allow read, write: if false;
+    }
+    match /idempotencyKeys/{id} {
+      allow read, write: if false;
+    }
+
     // DENY ACCESS TO UNMATCHED DOCUMENTS
     match /{document=**} {
       allow read, write: if false;

@@ -130,6 +130,10 @@ export default function AdminDashboard() {
 
   const [stats, setStats] = useState(INITIAL_STATS);
   const [recentOrders, setRecentOrders] = useState([]);
+  const [analytics, setAnalytics] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -167,14 +171,25 @@ export default function AdminDashboard() {
 
         if (!active) return;
 
-        const response = await fetch(apiUrl("/api/admin/dashboard"), {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const params = new URLSearchParams();
+        if (fromDate) params.set("from", fromDate);
+        if (toDate) params.set("to", toDate);
+        const qs = params.toString();
+
+        const [response, auditRes] = await Promise.all([
+          fetch(apiUrl(`/api/admin/dashboard${qs ? `?${qs}` : ""}`), {
+            method: "GET",
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: controller.signal,
+          }),
+          fetch(apiUrl("/api/admin/dashboard/audit-logs"), {
+            method: "GET",
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: controller.signal,
+          }).catch(() => null),
+        ]);
 
         const data = await response.json().catch(() => ({}));
 
@@ -220,6 +235,11 @@ export default function AdminDashboard() {
         });
 
         setRecentOrders(data.recentOrders);
+        setAnalytics(data.analytics || null);
+        if (auditRes?.ok) {
+          const auditData = await auditRes.json().catch(() => ({}));
+          setAuditLogs(auditData.logs || []);
+        }
         setLastUpdated(new Date());
         setError("");
       } catch (err) {
@@ -248,12 +268,12 @@ export default function AdminDashboard() {
       active = false;
       controller.abort();
     };
-  }, [user, authLoading, refreshKey]);
+  }, [user, authLoading, refreshKey, fromDate, toDate]);
 
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
       {/* Dashboard hero */}
-      <section className="relative isolate overflow-hidden rounded-2xl border border-cyan-300/15 bg-gradient-to-br from-cyan-400/[0.12] via-card/80 to-violet-500/[0.10] p-5 shadow-xl sm:rounded-3xl sm:p-8">
+      <section className="relative isolate overflow-hidden rounded-2xl border border-glass-border bg-card p-5 shadow-xl sm:rounded-3xl sm:p-8">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-16 -top-16 -z-10 h-52 w-52 rounded-full bg-cyan-300/10 blur-3xl sm:h-64 sm:w-64"
@@ -308,7 +328,26 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex w-full shrink-0 flex-wrap items-center gap-3 sm:w-auto">
-            <ExportOrdersButton label="Export Orders (.xlsx)" className="min-h-11 px-4 py-3 text-sm" />
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              aria-label="Filter from date"
+              className="min-h-11 rounded-xl border border-glass-border bg-background px-3 py-2 text-xs text-primary"
+            />
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              aria-label="Filter to date"
+              className="min-h-11 rounded-xl border border-glass-border bg-background px-3 py-2 text-xs text-primary"
+            />
+            <ExportOrdersButton
+              from={fromDate}
+              to={toDate}
+              label="Export Orders (.xlsx)"
+              className="min-h-11 px-4 py-3 text-sm"
+            />
             <button
               type="button"
               onClick={refreshDashboard}
@@ -509,6 +548,130 @@ export default function AdminDashboard() {
           )}
         </div>
       </section>
+
+      {/* Analytics & Low Stock */}
+      {analytics && (
+        <section className="grid gap-6 lg:grid-cols-12">
+          <div className="rounded-2xl border border-glass-border bg-card p-5 lg:col-span-6">
+            <h3 className="mb-4 text-base font-bold text-primary">
+              Verified Revenue by Day
+            </h3>
+            {analytics.revenueByDay?.length ? (
+              <div className="space-y-2.5">
+                {(() => {
+                  const maxRev = Math.max(
+                    1,
+                    ...analytics.revenueByDay.map((d) => d.revenue)
+                  );
+                  return analytics.revenueByDay.map((d) => (
+                    <div key={d.date} className="space-y-1 text-xs">
+                      <div className="flex justify-between text-secondary">
+                        <span>{d.date}</span>
+                        <span className="font-bold text-primary">
+                          {formatCurrency(d.revenue)}
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-background">
+                        <div
+                          className="h-full rounded-full bg-accent"
+                          style={{
+                            width: `${Math.max(4, Math.round((d.revenue / maxRev) * 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ));
+                })()}
+              </div>
+            ) : (
+              <p className="text-xs text-secondary">
+                No verified revenue in the selected date range.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-6 lg:col-span-6">
+            <div className="rounded-2xl border border-glass-border bg-card p-5">
+              <h3 className="mb-3 text-base font-bold text-primary">
+                Top-Selling Games
+              </h3>
+              {analytics.topGames?.length ? (
+                <div className="space-y-2 text-xs">
+                  {analytics.topGames.map((g) => (
+                    <div
+                      key={g.title}
+                      className="flex items-center justify-between rounded-lg border border-glass-border bg-background px-3 py-2"
+                    >
+                      <span className="truncate font-semibold text-primary">
+                        {g.title} ({g.units} sold)
+                      </span>
+                      <span className="font-bold text-accent">
+                        {formatCurrency(g.revenue)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-secondary">No sales data yet.</p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-glass-border bg-card p-5">
+              <h3 className="mb-3 text-base font-bold text-primary">
+                Low Stock Alerts (&le; 5 left)
+              </h3>
+              {analytics.lowStockGames?.length ? (
+                <div className="space-y-2 text-xs">
+                  {analytics.lowStockGames.map((g) => (
+                    <div
+                      key={g.id}
+                      className="flex items-center justify-between rounded-lg border border-glass-border bg-background px-3 py-2"
+                    >
+                      <span className="truncate font-medium text-primary">
+                        {g.title}
+                      </span>
+                      <span
+                        className={`font-bold ${
+                          g.stockCount === 0 ? "text-danger" : "text-amber-400"
+                        }`}
+                      >
+                        {g.stockCount} left
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-secondary">
+                  All active games have healthy stock.
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Recent Admin Audit Log */}
+      {auditLogs.length > 0 && (
+        <section className="rounded-2xl border border-glass-border bg-card p-5">
+          <h3 className="mb-3 text-base font-bold text-primary">
+            Admin Audit Trail
+          </h3>
+          <div className="max-h-60 space-y-2 overflow-y-auto text-xs">
+            {auditLogs.slice(0, 15).map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-glass-border bg-background px-3 py-2 text-secondary"
+              >
+                <span>
+                  <strong className="text-primary">{log.action}</strong> —{" "}
+                  {log.summary}
+                </span>
+                <span>{log.adminEmail || "Admin"}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

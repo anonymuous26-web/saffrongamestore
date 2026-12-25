@@ -4,6 +4,9 @@ import multer from "multer";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminDb, adminStorage, verifyRequestUser } from "../lib/firebaseAdmin.js";
 import { serializeFirestoreValue, toMillis } from "../lib/serialize.js";
+import { evaluateCoupon, normalizeCouponCode, roundMoney } from "../lib/couponEngine.js";
+import { restoreOrderStockInTx } from "../lib/inventory.js";
+import { delCachedPrefix } from "../lib/cache.js";
 
 const router = express.Router();
 
@@ -202,15 +205,51 @@ router.post("/", async (req, res) => {
     }
 
     const body = req.body;
-
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return res.status(400).json({ error: "Invalid request body." });
     }
 
-    const quantities = validateCartItems(body.items);
-    const gameEntries = [...quantities.entries()];
-    const suppliedPromoCode = normalizePromoCode(body.promoCode);
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (rawItems.length < 1 || rawItems.length > MAX_ITEMS) {
+      return res
+        .status(400)
+        .json({ error: "Your cart is empty or contains too many items." });
+    }
 
+    // Normalize requested lines (supporting game + optional variantId, or bundleId)
+    const normalizedLines = [];
+    for (const item of rawItems) {
+      const quantity = Number(item?.quantity);
+      if (
+        !Number.isSafeInteger(quantity) ||
+        quantity < 1 ||
+        quantity > MAX_QUANTITY_PER_ITEM
+      ) {
+        return res.status(400).json({
+          error: `Quantity must be between 1 and ${MAX_QUANTITY_PER_ITEM}.`,
+        });
+      }
+
+      if (item?.bundleId) {
+        const bundleId = String(item.bundleId).trim();
+        if (!bundleId || bundleId.includes("/")) {
+          return res.status(400).json({ error: "Invalid bundle item." });
+        }
+        normalizedLines.push({ type: "bundle", bundleId, quantity });
+      } else {
+        const rawGameId = getCartGameId(item);
+        if (!validGameId(rawGameId)) {
+          return res
+            .status(400)
+            .json({ error: "One or more cart items are invalid." });
+        }
+        const gameId = rawGameId.trim();
+        const variantId = item?.variantId ? String(item.variantId).trim() : null;
+        normalizedLines.push({ type: "game", gameId, variantId, quantity });
+      }
+    }
+
+    const suppliedPromoCode = normalizeCouponCode(body.promoCode);
     if (
       suppliedPromoCode &&
       !/^[A-Z0-9_-]{3,30}$/.test(suppliedPromoCode)
@@ -218,10 +257,26 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "The promo code format is invalid." });
     }
 
-    const orderRef = adminDb.collection(ORDERS_COLLECTION).doc();
+    const rawIdemKey = String(
+      req.headers["idempotency-key"] || body.idempotencyKey || ""
+    ).trim();
+    if (rawIdemKey && !/^[A-Za-z0-9_:-]{8,80}$/.test(rawIdemKey)) {
+      return res.status(400).json({ error: "Invalid Idempotency-Key format." });
+    }
 
+    const orderRef = adminDb.collection(ORDERS_COLLECTION).doc();
+    const idemRef = rawIdemKey
+      ? adminDb
+          .collection("idempotencyKeys")
+          .doc(`${user.uid}_${rawIdemKey}`)
+      : null;
     const couponRef = suppliedPromoCode
       ? adminDb.collection(COUPONS_COLLECTION).doc(suppliedPromoCode)
+      : null;
+    const redemptionRef = suppliedPromoCode
+      ? adminDb
+          .collection("couponRedemptions")
+          .doc(`${suppliedPromoCode}_${user.uid}`)
       : null;
 
     const now = Timestamp.now();
@@ -229,138 +284,349 @@ router.post("/", async (req, res) => {
       now.toMillis() + PAYMENT_WINDOW_MS
     );
 
-    const createdOrder = await adminDb.runTransaction(
-      async (transaction) => {
-        const couponSnapshot = suppliedPromoCode
-          ? await transaction.get(couponRef)
-          : null;
-
-        const gameSnapshots = await Promise.all(
-          gameEntries.map(([gameId]) =>
-            transaction.get(
-              adminDb.collection(GAMES_COLLECTION).doc(gameId)
-            )
-          )
-        );
-
-        let appliedPromoCode = null;
-        let discountPercent = 0;
-
-        if (suppliedPromoCode) {
-          const coupon = validateCouponSnapshot(
-            couponSnapshot,
-            suppliedPromoCode,
-            now.toMillis()
-          );
-
-          appliedPromoCode = coupon.code;
-          discountPercent = coupon.discountPercent;
+    const createdOrder = await adminDb.runTransaction(async (transaction) => {
+      if (idemRef) {
+        const existingIdem = await transaction.get(idemRef);
+        if (existingIdem.exists && existingIdem.data()?.response) {
+          return {
+            ...existingIdem.data().response,
+            idempotentReplay: true,
+          };
         }
+      }
 
-        const items = gameSnapshots.map((snapshot, index) => {
-          const [gameId, quantity] = gameEntries[index];
+      const couponSnapshot = couponRef ? await transaction.get(couponRef) : null;
+      const redemptionSnapshot = redemptionRef
+        ? await transaction.get(redemptionRef)
+        : null;
 
-          if (!snapshot.exists) {
+      // Collect all game IDs and bundle IDs needed
+      const bundleIds = [
+        ...new Set(
+          normalizedLines
+            .filter((l) => l.type === "bundle")
+            .map((l) => l.bundleId)
+        ),
+      ];
+      const bundleSnapshots = new Map();
+      if (bundleIds.length > 0) {
+        const bRefs = bundleIds.map((bId) => adminDb.collection("bundles").doc(bId));
+        const bSnaps =
+          typeof transaction.getAll === "function"
+            ? await transaction.getAll(...bRefs)
+            : await Promise.all(bRefs.map((ref) => transaction.get(ref)));
+        bSnaps.forEach((bSnap, idx) => {
+          if (!bSnap.exists || bSnap.data()?.isActive === false) {
+            throw new OrderValidationError(
+              "A bundle in your cart is no longer available."
+            );
+          }
+          bundleSnapshots.set(bundleIds[idx], bSnap);
+        });
+      }
+
+      const neededGameIds = new Set(
+        normalizedLines.filter((l) => l.type === "game").map((l) => l.gameId)
+      );
+      for (const bSnap of bundleSnapshots.values()) {
+        const gIds = Array.isArray(bSnap.data()?.gameIds)
+          ? bSnap.data().gameIds
+          : [];
+        gIds.forEach((id) => neededGameIds.add(id));
+      }
+
+      const gameDocs = new Map();
+      if (neededGameIds.size > 0) {
+        const gameIdList = [...neededGameIds];
+        const gRefs = gameIdList.map((gId) =>
+          adminDb.collection(GAMES_COLLECTION).doc(gId)
+        );
+        const gSnaps =
+          typeof transaction.getAll === "function"
+            ? await transaction.getAll(...gRefs)
+            : await Promise.all(gRefs.map((ref) => transaction.get(ref)));
+        gSnaps.forEach((gSnap, idx) => {
+          if (!gSnap.exists) {
             throw new OrderValidationError(
               "A game in your cart is no longer available. Refresh your cart."
             );
           }
+          gameDocs.set(gameIdList[idx], gSnap);
+        });
+      }
 
-          const game = snapshot.data() || {};
-          const rawPrice = Number(game.price);
+      // Track stock deductions per game/variant inside this transaction
+      const gameStockUpdates = new Map();
+      const orderItems = [];
 
-          if (!Number.isFinite(rawPrice) || rawPrice <= 0) {
-            throw new OrderValidationError(
-              "A game has an invalid price. Please contact support."
-            );
+      for (const line of normalizedLines) {
+        if (line.type === "bundle") {
+          const bSnap = bundleSnapshots.get(line.bundleId);
+          const bundle = bSnap.data() || {};
+          const bundlePrice = money(Number(bundle.bundlePrice));
+          if (bundlePrice <= 0) {
+            throw new OrderValidationError("Bundle price is invalid.");
           }
 
-          if (
-            game.available === false ||
-            game.inStock === false ||
-            game.active === false ||
-            game.isActive === false
-          ) {
-            throw new OrderValidationError(
-              `${game.title || "A game"} is currently unavailable.`
-            );
-          }
-
-          if (game.stockCount != null && game.stockCount !== "") {
-            const stockCount = Number(game.stockCount);
-            if (
-              !Number.isSafeInteger(stockCount) ||
-              stockCount < 0 ||
-              stockCount < quantity
-            ) {
+          const includedIds = Array.isArray(bundle.gameIds)
+            ? bundle.gameIds
+            : [];
+          for (const gId of includedIds) {
+            const gSnap = gameDocs.get(gId);
+            const g = gSnap.data() || {};
+            if (g.available === false || g.draft === true) {
               throw new OrderValidationError(
-                `${game.title || "A game"} does not have enough stock.`
+                `${g.title || "A game"} in this bundle is currently unavailable.`
               );
+            }
+            if (g.stockCount != null && g.stockCount !== "") {
+              const current =
+                gameStockUpdates.get(gId)?.stockCount ?? Number(g.stockCount);
+              if (!Number.isSafeInteger(current) || current < line.quantity) {
+                throw new OrderValidationError(
+                  `${g.title || "A game"} in this bundle does not have enough stock.`
+                );
+              }
+              gameStockUpdates.set(gId, {
+                ...(gameStockUpdates.get(gId) || {}),
+                stockCount: current - line.quantity,
+              });
             }
           }
 
-          const price = money(rawPrice);
-          const subtotal = money(price * quantity);
+          orderItems.push({
+            gameId: bSnap.id,
+            bundleId: bSnap.id,
+            bundleGameIds: includedIds,
+            title: String(bundle.title || "Game Bundle").slice(0, MAX_TITLE_LENGTH),
+            platform: "Bundle",
+            edition: `${includedIds.length} Games`,
+            price: bundlePrice,
+            unitPrice: bundlePrice,
+            quantity: line.quantity,
+            subtotal: money(bundlePrice * line.quantity),
+          });
+          continue;
+        }
 
-          if (subtotal <= 0) {
+        const gSnap = gameDocs.get(line.gameId);
+        const game = gSnap.data() || {};
+        if (
+          game.available === false ||
+          game.inStock === false ||
+          game.active === false ||
+          game.isActive === false
+        ) {
+          throw new OrderValidationError(
+            `${game.title || "A game"} is currently unavailable.`
+          );
+        }
+
+        let unitPrice = Number(game.price);
+        let variantLabel = null;
+        let platform = game.platform || "PC";
+        let edition = game.edition || "Standard";
+
+        if (line.variantId) {
+          const variants = Array.isArray(game.variants) ? [...game.variants] : [];
+          const vIndex = variants.findIndex((v) => v.id === line.variantId);
+          if (vIndex === -1 || variants[vIndex].available === false) {
             throw new OrderValidationError(
-              "The final order amount is invalid."
+              `Selected option for ${game.title || "game"} is unavailable.`
             );
           }
+          const v = variants[vIndex];
+          unitPrice = Number(v.price);
+          variantLabel = v.label || v.edition || line.variantId;
+          platform = v.platform || platform;
+          edition = v.edition || variantLabel;
 
-          return {
-            gameId,
-            title: String(game.title || game.name || "Game").slice(
-              0,
-              MAX_TITLE_LENGTH
-            ),
-            price,
-            quantity,
-            subtotal,
-          };
+          if (v.stockCount != null && v.stockCount !== "") {
+            const pendingVariants =
+              gameStockUpdates.get(line.gameId)?.variants ||
+              variants.map((item) => ({ ...item }));
+            const curStock = Number(pendingVariants[vIndex].stockCount);
+            if (!Number.isSafeInteger(curStock) || curStock < line.quantity) {
+              throw new OrderValidationError(
+                `${game.title || "A game"} (${variantLabel}) does not have enough stock.`
+              );
+            }
+            pendingVariants[vIndex].stockCount = curStock - line.quantity;
+            gameStockUpdates.set(line.gameId, {
+              ...(gameStockUpdates.get(line.gameId) || {}),
+              variants: pendingVariants,
+            });
+          }
+        } else if (game.stockCount != null && game.stockCount !== "") {
+          const curStock =
+            gameStockUpdates.get(line.gameId)?.stockCount ??
+            Number(game.stockCount);
+          if (!Number.isSafeInteger(curStock) || curStock < line.quantity) {
+            throw new OrderValidationError(
+              `${game.title || "A game"} does not have enough stock.`
+            );
+          }
+          gameStockUpdates.set(line.gameId, {
+            ...(gameStockUpdates.get(line.gameId) || {}),
+            stockCount: curStock - line.quantity,
+          });
+        }
+
+        if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+          throw new OrderValidationError(
+            "A game has an invalid price. Please contact support."
+          );
+        }
+
+        const price = money(unitPrice);
+        const subtotal = money(price * line.quantity);
+        orderItems.push({
+          gameId: line.gameId,
+          variantId: line.variantId || null,
+          variantLabel,
+          title: String(game.title || game.name || "Game").slice(
+            0,
+            MAX_TITLE_LENGTH
+          ),
+          platform,
+          edition,
+          price,
+          unitPrice: price,
+          quantity: line.quantity,
+          subtotal,
+        });
+      }
+
+      const subtotal = money(
+        orderItems.reduce((sum, item) => sum + item.subtotal, 0)
+      );
+      if (subtotal <= 0) {
+        throw new OrderValidationError("The order total must be greater than zero.");
+      }
+
+      let appliedPromoCode = null;
+      let discountPercent = 0;
+      let discountAmount = 0;
+
+      if (suppliedPromoCode) {
+        const userRedemptionCount = redemptionSnapshot?.exists
+          ? Number(redemptionSnapshot.data()?.count) || 0
+          : 0;
+        const evalResult = evaluateCoupon({
+          couponDoc: couponSnapshot,
+          submittedCode: suppliedPromoCode,
+          items: orderItems,
+          subtotal,
+          userRedemptionCount,
+          nowMillis: now.toMillis(),
         });
 
-        const totals = calculateTotals(items, discountPercent);
+        if (!evalResult.ok) {
+          throw new OrderValidationError(evalResult.error);
+        }
 
-        const orderData = {
-          orderId: orderRef.id,
-          userId: user.uid,
-          items,
-          subtotal: totals.subtotal,
-          promoCodeUsed: appliedPromoCode,
-          discountPercent,
-          discountAmount: totals.discountAmount,
-          totalAmount: totals.totalAmount,
-          currency: "INR",
+        appliedPromoCode = evalResult.code;
+        discountPercent = evalResult.discountPercent;
+        discountAmount = evalResult.discountAmount;
 
-          status: "Pending",
-          paymentStatus: "unverified",
-          paymentMethod: "manual_upi",
-          paymentReference: orderRef.id,
-
-          createdAt: now,
-          expiresAt: paymentExpiresAt,
+        transaction.update(couponRef, {
+          usedCount: FieldValue.increment(1),
           updatedAt: FieldValue.serverTimestamp(),
-        };
+        });
 
-        transaction.create(orderRef, orderData);
-
-        return {
-          orderId: orderRef.id,
-          paymentReference: orderRef.id,
-          items,
-          subtotal: totals.subtotal,
-          promoCode: appliedPromoCode,
-          discountPercent,
-          discountAmount: totals.discountAmount,
-          totalAmount: totals.totalAmount,
-          currency: "INR",
-          status: "Pending",
-          paymentStatus: "unverified",
-          expiresAt: paymentExpiresAt.toMillis(),
-        };
+        transaction.set(
+          redemptionRef,
+          {
+            code: appliedPromoCode,
+            userId: user.uid,
+            count: userRedemptionCount + 1,
+            lastUsedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
       }
-    );
+
+      const totalAmount = roundMoney(subtotal - discountAmount);
+      if (totalAmount <= 0) {
+        throw new OrderValidationError(
+          "The final order amount must be greater than zero."
+        );
+      }
+
+      // Apply atomic stock reservations
+      for (const [gId, stockPatch] of gameStockUpdates.entries()) {
+        transaction.update(adminDb.collection(GAMES_COLLECTION).doc(gId), {
+          ...stockPatch,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      const timeline = [
+        {
+          status: "Order Created",
+          at: now.toMillis(),
+          note: "Pending manual UPI payment",
+        },
+      ];
+
+      const orderData = {
+        orderId: orderRef.id,
+        userId: user.uid,
+        userEmail: user.email || null,
+        userName: user.name || user.email?.split("@")[0] || "Customer",
+        items: orderItems,
+        subtotal,
+        promoCodeUsed: appliedPromoCode,
+        discountPercent,
+        discountAmount,
+        totalAmount,
+        currency: "INR",
+        stockReserved: gameStockUpdates.size > 0,
+        stockRestored: false,
+
+        status: "Pending",
+        paymentStatus: "unverified",
+        paymentMethod: "manual_upi",
+        paymentReference: orderRef.id,
+        timeline,
+
+        createdAt: now,
+        expiresAt: paymentExpiresAt,
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+
+      transaction.create(orderRef, orderData);
+
+      const resultPayload = {
+        orderId: orderRef.id,
+        paymentReference: orderRef.id,
+        items: orderItems,
+        subtotal,
+        promoCode: appliedPromoCode,
+        discountPercent,
+        discountAmount,
+        totalAmount,
+        currency: "INR",
+        status: "Pending",
+        paymentStatus: "unverified",
+        timeline,
+        expiresAt: paymentExpiresAt.toMillis(),
+      };
+
+      if (idemRef) {
+        transaction.set(idemRef, {
+          userId: user.uid,
+          key: rawIdemKey,
+          orderId: orderRef.id,
+          response: resultPayload,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      return resultPayload;
+    });
+
+    await delCachedPrefix("admin:dashboard:");
 
     return res
       .status(201)
@@ -372,14 +638,13 @@ router.post("/", async (req, res) => {
     }
 
     console.error("Order creation failed:", error);
-
     return res
       .status(500)
       .json({ error: "Could not create your order. Please try again." });
   }
 });
 
-// GET /api/orders/mine
+// GET /api/orders/mine?limit=20&cursor=...
 router.get("/mine", async (req, res) => {
   const user = await verifyRequestUser(req);
   if (!user?.uid) {
@@ -387,26 +652,96 @@ router.get("/mine", async (req, res) => {
   }
 
   try {
-    const snap = await adminDb
+    const limitParam = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const cursor = String(req.query.cursor || "").trim();
+
+    let q = adminDb
       .collection("orders")
       .where("userId", "==", user.uid)
-      .get();
+      .orderBy("createdAt", "desc")
+      .limit(limitParam + 1);
 
-    const orders = snap.docs
-      .map((doc) => ({
-        doc,
-        createdAtMillis: toMillis(doc.data()?.createdAt),
-      }))
-      .sort((a, b) => b.createdAtMillis - a.createdAtMillis)
-      .map(({ doc }) => ({
-        id: doc.id,
-        ...serializeFirestoreValue(doc.data()),
-      }));
+    if (cursor) {
+      const cursorSnap = await adminDb.collection("orders").doc(cursor).get();
+      if (cursorSnap.exists) {
+        q = adminDb
+          .collection("orders")
+          .where("userId", "==", user.uid)
+          .orderBy("createdAt", "desc")
+          .startAfter(cursorSnap)
+          .limit(limitParam + 1);
+      }
+    }
 
-    return res.json({ orders });
+    const snap = await q.get();
+    const hasMore = snap.docs.length > limitParam;
+    const pageDocs = hasMore ? snap.docs.slice(0, limitParam) : snap.docs;
+
+    const orders = pageDocs
+      .filter((doc) => doc.data()?.archivedByCustomer !== true)
+      .map((doc) => {
+        const data = serializeFirestoreValue(doc.data());
+        const hasFulfillment = Boolean(
+          data?.fulfillment?.instructions || data?.fulfillment?.accessCode
+        );
+        // Never include fulfillment secrets in list response; customer fetches via /fulfillment
+        delete data.fulfillment;
+        return {
+          id: doc.id,
+          ...data,
+          hasFulfillment,
+        };
+      });
+
+    const nextCursor =
+      hasMore && pageDocs.length > 0
+        ? pageDocs[pageDocs.length - 1].id
+        : null;
+
+    return res.json({ orders, nextCursor, hasMore });
   } catch (error) {
     console.error("Customer order history failed:", error);
     return res.status(500).json({ error: "Could not load your orders." });
+  }
+});
+
+// GET /api/orders/:orderId/fulfillment (only owning customer, only verified orders)
+router.get("/:orderId/fulfillment", async (req, res) => {
+  const user = await verifyRequestUser(req);
+  if (!user?.uid) {
+    return res.status(401).json({ error: "Sign in required." });
+  }
+
+  const { orderId } = req.params;
+  if (!orderId || orderId.includes("/")) {
+    return res.status(400).json({ error: "Invalid order reference." });
+  }
+
+  try {
+    const snap = await adminDb.collection(ORDERS_COLLECTION).doc(orderId).get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: "Order not found." });
+    }
+    const order = snap.data() || {};
+    if (order.userId !== user.uid) {
+      return res.status(403).json({ error: "Access denied." });
+    }
+    const isVerified =
+      String(order.paymentStatus || "").toLowerCase() === "verified" ||
+      String(order.status || "").toLowerCase() === "verified";
+    if (!isVerified) {
+      return res.status(403).json({
+        error: "Delivery details are only available after payment verification.",
+      });
+    }
+
+    return res.set("Cache-Control", "no-store").json({
+      orderId,
+      fulfillment: serializeFirestoreValue(order.fulfillment || null),
+    });
+  } catch (error) {
+    console.error("Fulfillment fetch failed:", error);
+    return res.status(500).json({ error: "Could not load delivery details." });
   }
 });
 
@@ -580,6 +915,9 @@ router.post(
           userId: user.uid,
           createdAt: FieldValue.serverTimestamp(),
         });
+        const prevTimeline = Array.isArray(freshOrder.timeline)
+          ? freshOrder.timeline
+          : [];
         tx.update(orderRef, {
           paymentStatus: "awaiting_verification",
           paymentSubmission: {
@@ -588,6 +926,14 @@ router.post(
             screenshotPath: uploadedPath,
             submittedAt: FieldValue.serverTimestamp(),
           },
+          timeline: [
+            ...prevTimeline,
+            {
+              status: "Payment Submitted",
+              at: Date.now(),
+              note: `UTR ${utr} submitted for verification`,
+            },
+          ],
           updatedAt: FieldValue.serverTimestamp(),
         });
       });
@@ -672,10 +1018,22 @@ router.post("/:orderId/cancel", async (req, res) => {
         );
       }
 
+      const restored = await restoreOrderStockInTx(tx, order);
+      const prevTimeline = Array.isArray(order.timeline) ? order.timeline : [];
+
       tx.update(orderRef, {
         status: "Cancelled",
         paymentStatus: "cancelled",
+        stockRestored: restored ? true : Boolean(order.stockRestored),
         cancelledAt: FieldValue.serverTimestamp(),
+        timeline: [
+          ...prevTimeline,
+          {
+            status: "Cancelled",
+            at: Date.now(),
+            note: "Cancelled by customer within 1-minute window",
+          },
+        ],
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
@@ -723,7 +1081,12 @@ router.delete("/:orderId", async (req, res) => {
         .json({ error: "You do not have permission to delete this order." });
     }
 
-    await orderRef.delete();
+    // Soft-archive so payment and inventory audit history are never erased
+    await orderRef.update({
+      archivedByCustomer: true,
+      archivedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
 
     return res.json({ ok: true, orderId });
   } catch (error) {

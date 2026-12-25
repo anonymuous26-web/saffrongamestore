@@ -138,7 +138,7 @@ export default function CartPage() {
                       <img
                         src={
                           item.imageUrl ||
-                          "https://placehold.co/160x160/111a2b/00e5ff?text=Game"
+                          "https://placehold.co/160x160/171719/FF6A00?text=Game"
                         }
                         alt={item.title || "Game"}
                         loading="lazy"

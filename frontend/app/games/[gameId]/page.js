@@ -1,55 +1,100 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "@/firebase";
-import { useAuth } from "@/contexts/AuthContext";
-import { useCart } from "@/contexts/CartContext";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  where,
+} from "firebase/firestore";
 import {
   ArrowLeft,
-  ArrowUp,
+  Bell,
   Check,
+  Flag,
   Heart,
   Loader2,
   Package,
-  ShoppingCart,
-  AlertCircle,
-  RefreshCw,
+  Play,
   ShieldCheck,
-  Sparkles,
+  ShoppingCart,
+  Star,
 } from "lucide-react";
 
-export default function GameDetail() {
-  const params = useParams();
-  const router = useRouter();
+import { db } from "@/firebase";
+import { useAuth } from "@/contexts/AuthContext";
+import { useCart } from "@/contexts/CartContext";
+import { apiUrl } from "@/lib/api";
+import GameCard from "@/components/GameCard";
 
+const RECENTLY_VIEWED_KEY = "nexus_recently_viewed_v1";
+
+const formatINR = (val) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(Number(val) || 0);
+
+function getEmbedUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  const url = rawUrl.trim();
+  const ytMatch = url.match(
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{6,15})/
+  );
+  if (ytMatch) {
+    return `https://www.youtube-nocookie.com/embed/${ytMatch[1]}`;
+  }
+  return "";
+}
+
+export default function GameDetailPage() {
+  const params = useParams();
   const gameId = Array.isArray(params?.gameId)
     ? params.gameId[0]
     : params?.gameId;
 
-  const { currentUser, updateWishlist } = useAuth();
-  const { cartItems = [], addToCart, setIsCartOpen } = useCart();
+  const { currentUser, firebaseUser, getIdToken, updateWishlist } = useAuth();
+  const { addToCart } = useCart();
 
   const [game, setGame] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
+  const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [activeImage, setActiveImage] = useState("");
+  const [showTrailer, setShowTrailer] = useState(false);
 
-  const [addingToCart, setAddingToCart] = useState(false);
-  const [cartMessage, setCartMessage] = useState("");
+  const [adding, setAdding] = useState(false);
   const [cartError, setCartError] = useState("");
+  const [wishlistBusy, setWishlistBusy] = useState(false);
+  const [optimisticWishlist, setOptimisticWishlist] = useState(null);
 
-  const [wishlistLoading, setWishlistLoading] = useState(false);
-  const [wishlistMessage, setWishlistMessage] = useState("");
-  const [wishlistError, setWishlistError] = useState("");
+  // Stock alert opt-in
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertMessage, setAlertMessage] = useState("");
 
-  const [imageError, setImageError] = useState(false);
+  // Related & Recently Viewed
+  const [relatedGames, setRelatedGames] = useState([]);
+  const [recentGames, setRecentGames] = useState([]);
 
-  // Fetch the selected game from Firestore.
-  const fetchGame = useCallback(async () => {
+  // Reviews
+  const [reviews, setReviews] = useState([]);
+  const [avgRating, setAvgRating] = useState(0);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewWebsite, setReviewWebsite] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSuccess, setReviewSuccess] = useState("");
+
+  const fetchGameAndExtras = useCallback(async () => {
     if (!gameId) {
-      setPageError("The game ID is missing from the URL.");
+      setPageError("Game ID is missing.");
       setLoading(false);
       return;
     }
@@ -58,503 +103,733 @@ export default function GameDetail() {
     setPageError("");
 
     try {
-      const gameRef = doc(db, "games", gameId);
-      const gameSnapshot = await getDoc(gameRef);
-
-      if (!gameSnapshot.exists()) {
-        setGame(null);
-        setPageError("Game not found. It may have been removed.");
+      const snap = await getDoc(doc(db, "games", gameId));
+      if (!snap.exists()) {
+        setPageError("Game not found.");
+        setLoading(false);
         return;
       }
 
-      setGame({
-        id: gameSnapshot.id,
-        ...gameSnapshot.data(),
-      });
-      setImageError(false);
+      const data = { id: snap.id, ...snap.data() };
+      setGame(data);
+      setActiveImage(data.imageUrl || "");
+
+      const variants = Array.isArray(data.variants) ? data.variants : [];
+      if (variants.length > 0) {
+        const firstAvailable =
+          variants.find((v) => v.available !== false) || variants[0];
+        setSelectedVariantId(firstAvailable.id);
+      } else {
+        setSelectedVariantId("");
+      }
+
+      // Save & load recently viewed
+      try {
+        const raw = localStorage.getItem(RECENTLY_VIEWED_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        const prev = Array.isArray(parsed) ? parsed : [];
+        const next = [
+          {
+            id: data.id,
+            title: data.title,
+            price: data.price,
+            originalPrice: data.originalPrice || null,
+            imageUrl: data.imageUrl,
+            platform: data.platform || "PC",
+            category: data.category || "Game",
+            stockCount: data.stockCount,
+          },
+          ...prev.filter((item) => item?.id !== data.id),
+        ].slice(0, 6);
+        localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(next));
+        setRecentGames(next.filter((item) => item.id !== data.id).slice(0, 3));
+      } catch {}
+
+      // Load related games by genre
+      if (data.category) {
+        const relSnap = await getDocs(
+          query(
+            collection(db, "games"),
+            where("category", "==", data.category),
+            limit(6)
+          )
+        );
+        setRelatedGames(
+          relSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((g) => g.id !== data.id && g.draft !== true)
+            .slice(0, 3)
+        );
+      }
+
+      // Load reviews
+      fetch(apiUrl(`/api/reviews/${encodeURIComponent(gameId)}`))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((resData) => {
+          if (resData) {
+            setReviews(resData.reviews || []);
+            setAvgRating(resData.averageRating || 0);
+          }
+        })
+        .catch(() => {});
     } catch (err) {
-      console.error("Error fetching game details:", err);
-      setPageError(
-        "Unable to load this game. Check your connection and try again."
-      );
+      console.error("Load game detail failed:", err);
+      setPageError("Unable to load this game.");
     } finally {
       setLoading(false);
     }
   }, [gameId]);
 
   useEffect(() => {
-    fetchGame();
-  }, [fetchGame]);
+    fetchGameAndExtras();
+  }, [fetchGameAndExtras]);
 
-  // Keep cart checks consistent with the CartContext.
-  const cartItem = game
-    ? cartItems.find((item) => item.id === game.id)
-    : null;
-
-  const cartQuantity = Number(cartItem?.quantity) || 0;
-  const isInCart = Boolean(cartItem);
-
-  const price = Number(game?.price);
-  const hasValidPrice = Number.isFinite(price) && price >= 0;
-
-  const stockValue = game?.stockCount;
-  const stockCount =
-    stockValue === undefined ||
-    stockValue === null ||
-    stockValue === ""
-      ? null
-      : Number(stockValue);
-
-  const hasKnownStock =
-    stockCount !== null &&
-    Number.isFinite(stockCount);
-
-  const isOutOfStock =
-    hasKnownStock && stockCount <= 0;
-
-  const isLowStock =
-    hasKnownStock && stockCount > 0 && stockCount <= 5;
-
-  const formatPrice = (value) =>
-    new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 2,
-    }).format(value);
-
-  // Add the game using your existing CartContext.
-  const handleAddToCart = async () => {
-    setCartMessage("");
-    setCartError("");
-
-    if (!game?.id) {
-      setCartError("Game information is unavailable. Please reload.");
-      return;
-    }
-
-    if (typeof addToCart !== "function") {
-      setCartError("Cart functionality is not available. Please reload.");
-      return;
-    }
-
-    if (!hasValidPrice) {
-      setCartError("This game's price is invalid. Please contact support.");
-      return;
-    }
-
-    if (isOutOfStock) {
-      setCartError("This game is currently out of stock.");
-      return;
-    }
-
-    try {
-      setAddingToCart(true);
-
-      await addToCart(game);
-
-if (typeof setIsCartOpen === "function") {
-  setIsCartOpen(true);
-}
-
-      setCartMessage(
-        isInCart
-          ? "Cart updated. Check your cart for the latest quantity."
-          : "Game added to your cart successfully."
-      );
-    } catch (err) {
-      console.error("Failed to add game to cart:", err);
-      setCartError(
-        err?.message || "Could not add this game to your cart."
-      );
-    } finally {
-      setAddingToCart(false);
-    }
-  };
-
-  // Wishlist updates require authentication.
-  const handleWishlist = async () => {
-    setWishlistMessage("");
-    setWishlistError("");
-
-    if (!currentUser) {
-      setWishlistError("Please sign in to manage your wishlist.");
-      return;
-    }
-
-    if (!game?.id || typeof updateWishlist !== "function") {
-      setWishlistError("Wishlist functionality is unavailable.");
-      return;
-    }
-
-    try {
-      setWishlistLoading(true);
-      await updateWishlist(game.id);
-      setWishlistMessage("Wishlist updated.");
-    } catch (err) {
-      console.error("Failed to update wishlist:", err);
-      setWishlistError(
-        err?.message || "Could not update your wishlist."
-      );
-    } finally {
-      setWishlistLoading(false);
-    }
-  };
-
-  const scrollToTop = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth",
-    });
-  };
-
-  // Shared background used by the loading, error, and game views.
-  const Background = () => (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-    >
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,var(--background)_0,var(--background)_30%,rgba(0,240,255,0.07)_75%)]" />
-
-      <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg width%3D%2260%22 height%3D%2260%22 viewBox%3D%220 0 60 60%22 xmlns%3D%22http://www.w3.org/2000/svg%22%3E%3Cg fill%3D%22%2300F0FF%22 fill-opacity%3D%220.08%22%3E%3Ccircle cx%3D%2230%22 cy%3D%2230%22 r%3D%222%22/%3E%3C/g%3E%3C/svg%3E')]" />
-
-      <div className="absolute -right-24 top-24 h-72 w-72 rounded-full bg-cyan-400/5 blur-3xl" />
-      <div className="absolute -left-24 bottom-20 h-72 w-72 rounded-full bg-purple-500/5 blur-3xl" />
-    </div>
+  const variants = useMemo(
+    () => (Array.isArray(game?.variants) ? game.variants : []),
+    [game]
+  );
+  const selectedVariant = useMemo(
+    () => variants.find((v) => v.id === selectedVariantId) || null,
+    [variants, selectedVariantId]
   );
 
-  // Loading state.
+  const activePrice = Number(selectedVariant?.price ?? game?.price);
+  const activeOriginal = Number(
+    selectedVariant?.originalPrice ?? game?.originalPrice
+  );
+  const hasDiscount =
+    Number.isFinite(activeOriginal) &&
+    Number.isFinite(activePrice) &&
+    activePrice > 0 &&
+    activeOriginal > activePrice;
+  const savingsPct = hasDiscount
+    ? Math.round(((activeOriginal - activePrice) / activeOriginal) * 100)
+    : 0;
+
+  const rawStock = selectedVariant?.stockCount ?? game?.stockCount;
+  const stockCount =
+    rawStock !== null && rawStock !== undefined && rawStock !== ""
+      ? Math.max(0, Number(rawStock))
+      : null;
+  const hasStock = stockCount !== null && Number.isFinite(stockCount);
+  const isOutOfStock = !game?.upcoming && hasStock && stockCount <= 0;
+
+  const galleryImages = useMemo(() => {
+    if (!game) return [];
+    const list = [game.imageUrl, ...(Array.isArray(game.screenshots) ? game.screenshots : [])];
+    return [...new Set(list.filter(Boolean))];
+  }, [game]);
+
+  const trailerEmbed = getEmbedUrl(game?.trailerUrl);
+  const serverWishlisted =
+    Array.isArray(currentUser?.wishlist) &&
+    currentUser.wishlist.includes(game?.id);
+  const isWishlisted =
+    optimisticWishlist !== null ? optimisticWishlist : serverWishlisted;
+
+  async function handleAddToCart() {
+    if (!game || adding || isOutOfStock) return;
+    setAdding(true);
+    setCartError("");
+    try {
+      await addToCart({
+        id: game.id,
+        gameId: game.id,
+        variantId: selectedVariant?.id || null,
+        variantLabel: selectedVariant?.label || null,
+        title: selectedVariant
+          ? `${game.title} — ${selectedVariant.label}`
+          : game.title,
+        platform: selectedVariant?.platform || game.platform || "PC",
+        edition: selectedVariant?.edition || game.edition || "Standard",
+        price: activePrice,
+        stockCount: stockCount,
+        imageUrl: game.imageUrl,
+        upcoming: game.upcoming === true,
+      });
+    } catch (err) {
+      setCartError(err?.message || "Could not add to cart.");
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleStockAlert() {
+    if (!game || alertBusy) return;
+    setAlertBusy(true);
+    setAlertMessage("");
+    try {
+      const token = getIdToken
+        ? await getIdToken()
+        : await firebaseUser?.getIdToken();
+      if (!token) {
+        setAlertMessage("Sign in to opt in for back-in-stock alerts.");
+        return;
+      }
+      const res = await fetch(apiUrl("/api/alerts/stock"), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          gameId: game.id,
+          variantId: selectedVariant?.id || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setAlertMessage(
+        data.message || data.error || "Stock alert preference saved."
+      );
+    } catch {
+      setAlertMessage("Could not save stock alert.");
+    } finally {
+      setAlertBusy(false);
+    }
+  }
+
+  async function handleSubmitReview(e) {
+    e.preventDefault();
+    setReviewError("");
+    setReviewSuccess("");
+    if (reviewWebsite.trim().length > 0) {
+      setReviewError("Spam protection triggered.");
+      return;
+    }
+    if (reviewComment.trim().length < 5) {
+      setReviewError("Write at least 5 characters for your review.");
+      return;
+    }
+    setReviewBusy(true);
+    try {
+      const token = getIdToken
+        ? await getIdToken()
+        : await firebaseUser?.getIdToken();
+      if (!token) {
+        throw new Error("Please sign in to submit a review.");
+      }
+      const res = await fetch(
+        apiUrl(`/api/reviews/${encodeURIComponent(gameId)}`),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            rating: reviewRating,
+            comment: reviewComment,
+            website: reviewWebsite,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Could not submit review.");
+      }
+      setReviewSuccess("Review published.");
+      setReviewComment("");
+      const refreshed = await fetch(
+        apiUrl(`/api/reviews/${encodeURIComponent(gameId)}`)
+      ).then((r) => r.json());
+      setReviews(refreshed.reviews || []);
+      setAvgRating(refreshed.averageRating || 0);
+    } catch (err) {
+      setReviewError(err?.message || "Could not submit review.");
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function handleReportReview(reviewId) {
+    try {
+      const token = getIdToken
+        ? await getIdToken()
+        : await firebaseUser?.getIdToken();
+      if (!token) return;
+      await fetch(
+        apiUrl(`/api/reviews/${encodeURIComponent(reviewId)}/report`),
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+    } catch {}
+  }
+
   if (loading) {
     return (
-      <main className="relative min-h-[80vh] overflow-hidden">
-        <Background />
-
-        <div className="container relative z-10 mx-auto px-4 py-20">
-          <div className="mx-auto max-w-5xl animate-pulse">
-            <div className="mb-8 h-5 w-32 rounded bg-accent/20" />
-
-            <div className="rounded-2xl border border-glass-border bg-card/80 p-6 md:p-8">
-              <div className="flex flex-col gap-8 md:flex-row">
-                <div className="h-72 w-full rounded-xl bg-accent/10 md:w-64" />
-
-                <div className="flex-1 space-y-5">
-                  <div className="h-8 w-3/4 rounded bg-accent/20" />
-                  <div className="h-4 w-1/3 rounded bg-accent/10" />
-                  <div className="h-4 w-full rounded bg-accent/10" />
-                  <div className="h-4 w-5/6 rounded bg-accent/10" />
-                  <div className="h-10 w-40 rounded bg-accent/20" />
-                  <div className="h-12 w-full rounded-lg bg-accent/10 md:w-64" />
-                </div>
-              </div>
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" aria-busy="true">
+        <div className="mb-6 h-5 w-36 animate-pulse rounded bg-card" />
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="aspect-[16/10] w-full animate-pulse rounded-2xl border border-glass-border bg-card" />
+            <div className="flex gap-3">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-16 w-24 animate-pulse rounded-lg bg-card" />
+              ))}
             </div>
           </div>
-
-          <div className="mt-8 flex items-center justify-center gap-2 text-sm text-secondary">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading game details...
+          <div className="lg:col-span-5">
+            <div className="h-[380px] animate-pulse rounded-2xl border border-glass-border bg-card p-6" />
           </div>
         </div>
       </main>
     );
   }
 
-  // Error state.
   if (pageError || !game) {
     return (
-      <main className="relative min-h-[80vh] overflow-hidden">
-        <Background />
-
-        <div className="relative z-10 mx-auto flex min-h-[70vh] max-w-2xl flex-col items-center justify-center px-4 py-16 text-center">
-          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-red-400/20 bg-red-500/10">
-            <AlertCircle className="h-8 w-8 text-red-400" />
-          </div>
-
-          <h1 className="text-2xl font-bold text-white">
-            {pageError.includes("not found")
-              ? "Game Not Found"
-              : "Unable to Load Game"}
+      <main className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <div className="rounded-2xl border border-glass-border bg-card p-8">
+          <h1 className="text-2xl font-bold text-primary">
+            {pageError || "Game not found"}
           </h1>
-
-          <p className="mt-3 max-w-md text-sm leading-6 text-secondary">
-            {pageError || "The requested game could not be found."}
-          </p>
-
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={fetchGame}
-              className="inline-flex items-center gap-2 rounded-lg border border-accent/30 bg-accent/10 px-5 py-3 text-accent transition hover:bg-accent/20"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Try Again
-            </button>
-
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 rounded-lg border border-glass-border bg-card/70 px-5 py-3 text-white transition hover:border-accent/40"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Return Home
-            </Link>
-          </div>
+          <Link
+            href="/explore"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Explore
+          </Link>
         </div>
       </main>
     );
   }
 
-  const title = game.title || "Untitled Game";
-  const description =
-    game.description || "No description is available for this game.";
-  const category = game.category || "Gaming";
-  const imageUrl = game.imageUrl || game.image || "";
-
   return (
-    <main className="relative min-h-[80vh] overflow-hidden text-white">
-      <Background />
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <Link
+        href="/explore"
+        className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-secondary transition hover:text-accent"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to Catalogue
+      </Link>
 
-      <div className="relative z-10 container mx-auto px-4 py-8 md:py-12">
-        {/* Navigation */}
-        <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="inline-flex items-center gap-2 rounded-lg border border-glass-border bg-card/70 px-4 py-2.5 text-sm text-secondary transition hover:border-accent/40 hover:text-accent"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Go Back
-          </button>
+      <div className="grid gap-8 lg:grid-cols-12">
+        {/* Left: Cover, Screenshots & On-demand Trailer */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-glass-border bg-card">
+            {showTrailer && trailerEmbed ? (
+              <iframe
+                src={trailerEmbed}
+                title={`${game.title} trailer`}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="h-full w-full"
+              />
+            ) : (
+              <img
+                src={
+                  activeImage ||
+                  "https://placehold.co/1200x750/171719/F5F5F5?text=Nexus+Gaming"
+                }
+                alt={game.title}
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            )}
+          </div>
 
-          <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-secondary">
-            <Sparkles className="h-4 w-4 text-accent" />
-            Nexus Gaming Marketplace
+          <div className="flex flex-wrap items-center gap-3">
+            {galleryImages.map((imgUrl, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  setShowTrailer(false);
+                  setActiveImage(imgUrl);
+                }}
+                className={`h-16 w-24 cursor-pointer overflow-hidden rounded-lg border transition ${
+                  !showTrailer && activeImage === imgUrl
+                    ? "border-accent"
+                    : "border-glass-border opacity-75 hover:opacity-100"
+                }`}
+              >
+                <img
+                  src={imgUrl}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover"
+                />
+              </button>
+            ))}
+
+            {trailerEmbed && (
+              <button
+                type="button"
+                onClick={() => setShowTrailer((v) => !v)}
+                className={`inline-flex h-16 cursor-pointer items-center gap-2 rounded-lg border px-4 text-xs font-semibold transition ${
+                  showTrailer
+                    ? "border-accent bg-accent text-white"
+                    : "border-glass-border bg-card text-primary hover:border-accent"
+                }`}
+              >
+                <Play className="h-4 w-4" />
+                {showTrailer ? "Show Cover" : "Load Trailer"}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Main game card */}
-        <section className="overflow-hidden rounded-2xl border border-glass-border bg-card/90 shadow-2xl shadow-black/20 backdrop-blur-xl">
-          <div className="grid grid-cols-1 gap-0 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[360px_minmax(0,1fr)]">
-            {/* Game artwork */}
-            <div className="relative flex min-h-[300px] items-center justify-center overflow-hidden bg-black/20 p-6 md:min-h-[500px]">
-              <div className="absolute inset-0 bg-gradient-to-br from-accent/10 via-transparent to-purple-500/10" />
-
-              {imageUrl && !imageError ? (
-                <img
-                  src={imageUrl}
-                  alt={`${ title } cover`}
-                  onError={() => setImageError(true)}
-                  className="relative z-10 max-h-[460px] w-full rounded-xl object-contain shadow-2xl"
-                />
-              ) : (
-                <div className="relative z-10 flex h-64 w-full flex-col items-center justify-center rounded-xl border border-glass-border bg-card/60 text-secondary">
-                  <Package className="mb-3 h-12 w-12 text-accent/70" />
-                  <span className="text-sm">Game artwork unavailable</span>
-                </div>
-              )}
-
-              {game.featured && (
-                <div className="absolute left-5 top-5 z-20 inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-black/70 px-3 py-1.5 text-xs font-semibold text-accent backdrop-blur">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Featured
-                </div>
+        {/* Right: Title, Variants, Price, Actions */}
+        <div className="space-y-6 lg:col-span-5">
+          <div className="rounded-2xl border border-glass-border bg-card p-6">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-md bg-elevated px-2.5 py-1 font-semibold text-primary">
+                {selectedVariant?.platform || game.platform || "PC"}
+              </span>
+              <span className="rounded-md border border-glass-border px-2.5 py-1 text-secondary">
+                {game.category || "Game"}
+              </span>
+              {game.publisher && (
+                <span className="text-secondary">{game.publisher}</span>
               )}
             </div>
 
-            {/* Game information */}
-            <div className="flex min-w-0 flex-col p-6 md:p-8 lg:p-10">
-              <div className="mb-5 flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-accent/20 bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
-                  {category}
-                </span>
+            <h1 className="text-2xl font-extrabold tracking-tight text-primary sm:text-3xl">
+              {game.title}
+            </h1>
 
-                {isOutOfStock ? (
-                  <span className="rounded-full border border-red-400/20 bg-red-500/10 px-3 py-1 text-xs font-medium text-red-400">
-                    Out of Stock
-                  </span>
-                ) : isLowStock ? (
-                  <span className="rounded-full border border-amber-400/20 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
-                    Limited Stock
-                  </span>
-                ) : (
-                  <span className="rounded-full border border-green-400/20 bg-green-500/10 px-3 py-1 text-xs font-medium text-green-400">
-                    Available
-                  </span>
+            {reviews.length > 0 && (
+              <div className="mt-2 flex items-center gap-1.5 text-xs text-secondary">
+                <Star className="h-4 w-4 fill-accent text-accent" />
+                <strong className="text-primary">{avgRating}</strong>
+                <span>({reviews.length} verified reviews)</span>
+              </div>
+            )}
+
+            {/* Variant Selector */}
+            {variants.length > 0 && (
+              <div className="mt-5">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">
+                  Select Edition / Option
+                </p>
+                <div className="grid gap-2">
+                  {variants.map((v) => {
+                    const selected = v.id === selectedVariant?.id;
+                    const vOut =
+                      v.available === false ||
+                      (v.stockCount != null && Number(v.stockCount) <= 0);
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(v.id)}
+                        className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-sm transition ${
+                          selected
+                            ? "border-accent bg-accent/10 text-primary"
+                            : "border-glass-border bg-background text-secondary hover:border-accent/50 hover:text-primary"
+                        }`}
+                      >
+                        <div>
+                          <p className="font-semibold text-primary">{v.label}</p>
+                          <p className="text-xs text-secondary">
+                            {v.platform || game.platform || "PC"}
+                            {vOut ? " • Out of stock" : ""}
+                          </p>
+                        </div>
+                        <span className="font-bold text-primary">
+                          {formatINR(v.price)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Price & Stock */}
+            <div className="mt-6 border-t border-glass-border pt-5">
+              <div className="flex items-baseline gap-3">
+                <span className="text-3xl font-extrabold tabular-nums text-primary">
+                  {formatINR(activePrice)}
+                </span>
+                {hasDiscount && (
+                  <>
+                    <span className="text-base text-secondary line-through">
+                      {formatINR(activeOriginal)}
+                    </span>
+                    <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-bold text-white">
+                      Save {savingsPct}%
+                    </span>
+                  </>
                 )}
               </div>
 
-              <h1 className="break-words text-3xl font-extrabold leading-tight tracking-tight text-white md:text-4xl">
-                {title}
-              </h1>
-
-              <p className="mt-5 whitespace-pre-line text-sm leading-7 text-secondary md:text-base">
-                {description}
-              </p>
-
-              <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-glass-border bg-black/10 p-4">
-                  <p className="text-xs uppercase tracking-wider text-secondary">
-                    Availability
-                  </p>
-                  <p className="mt-2 font-semibold text-white">
-                    {isOutOfStock
-                      ? "Currently unavailable"
-                      : hasKnownStock
-                        ? `${ stockCount } in stock`
-                        : "Check availability"}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-glass-border bg-black/10 p-4">
-                  <p className="text-xs uppercase tracking-wider text-secondary">
-                    Purchase
-                  </p>
-                  <p className="mt-2 flex items-center gap-2 font-semibold text-white">
-                    <ShieldCheck className="h-4 w-4 text-accent" />
-                    Secure checkout
-                  </p>
-                </div>
-              </div>
-
-              {/* Price */}
-              <div className="mt-8 border-t border-glass-border pt-6">
-                <p className="text-xs uppercase tracking-[0.2em] text-secondary">
-                  Price
-                </p>
-
-                <div className="mt-2 flex flex-wrap items-baseline gap-3">
-                  <span className="text-3xl font-extrabold text-accent md:text-4xl">
-                    {hasValidPrice ? formatPrice(price) : "Price unavailable"}
-                  </span>
-
-                  {isInCart && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-green-500/10 px-3 py-1 text-xs font-medium text-green-400">
-                      <Check className="h-3.5 w-3.5" />
-                      In cart: {cartQuantity}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  disabled={
-                    addingToCart ||
-                    isOutOfStock ||
-                    !hasValidPrice
-                  }
-                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent/15 px-5 py-3 font-semibold text-accent transition duration-200 hover:bg-accent/25 hover:shadow-lg hover:shadow-cyan-500/10 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {addingToCart ? (
-                    <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Adding to Cart...
-                    </>
-                  ) : isOutOfStock ? (
-                    <>
-                      <Package className="h-5 w-5" />
-                      Out of Stock
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingCart className="h-5 w-5" />
-                      {isInCart ? "Add Another" : "Add to Cart"}
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleWishlist}
-                  disabled={wishlistLoading}
-                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-glass-border bg-black/10 px-5 py-3 font-semibold text-white transition hover:border-pink-400/40 hover:bg-pink-500/10 hover:text-pink-300 disabled:cursor-wait disabled:opacity-60"
-                >
-                  {wishlistLoading ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <Heart className="h-5 w-5" />
-                  )}
-
-                  {wishlistLoading ? "Updating..." : "Wishlist"}
-                </button>
-              </div>
-
-              {/* Cart feedback */}
-              {cartMessage && (
-                <div
-                  role="status"
-                  className="mt-4 flex items-start gap-2 rounded-lg border border-green-400/20 bg-green-500/10 p-3 text-sm text-green-400"
-                >
-                  <Check className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{cartMessage}</span>
-                </div>
-              )}
-
-              {cartError && (
-                <div
-                  role="alert"
-                  className="mt-4 flex items-start gap-2 rounded-lg border border-red-400/20 bg-red-500/10 p-3 text-sm text-red-400"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{cartError}</span>
-                </div>
-              )}
-
-              {/* Wishlist feedback */}
-              {wishlistMessage && (
+              {hasStock && (
                 <p
-                  role="status"
-                  className="mt-3 text-sm text-green-400"
+                  className={`mt-2 inline-flex items-center gap-1.5 text-xs font-semibold ${
+                    isOutOfStock ? "text-danger" : "text-success"
+                  }`}
                 >
-                  {wishlistMessage}
-                </p>
-              )}
-
-              {wishlistError && (
-                <p
-                  role="alert"
-                  className="mt-3 text-sm text-red-400"
-                >
-                  {wishlistError}
-                </p>
-              )}
-
-              {!currentUser && (
-                <p className="mt-4 text-xs leading-5 text-secondary">
-                  You can add games to your cart as a guest. Sign in when
-                  you are ready to use account-based features or proceed
-                  through your checkout flow.
+                  <Package className="h-3.5 w-3.5" />
+                  {isOutOfStock
+                    ? "Currently out of stock"
+                    : `${stockCount} available`}
                 </p>
               )}
             </div>
+
+            {/* Action Buttons */}
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={adding || isOutOfStock}
+                className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3.5 text-sm font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {adding ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShoppingCart className="h-4 w-4" />
+                )}
+                {adding
+                  ? "Adding..."
+                  : isOutOfStock
+                    ? "Out of Stock"
+                    : game.upcoming
+                      ? "Pre-order Now"
+                      : "Add to Cart"}
+              </button>
+
+              <button
+                type="button"
+                disabled={wishlistBusy}
+                onClick={async () => {
+                  if (!currentUser || wishlistBusy) return;
+                  setOptimisticWishlist(!isWishlisted);
+                  setWishlistBusy(true);
+                  try {
+                    await updateWishlist(game.id);
+                    setOptimisticWishlist(null);
+                  } catch {
+                    setOptimisticWishlist(null);
+                  } finally {
+                    setWishlistBusy(false);
+                  }
+                }}
+                aria-label="Toggle wishlist"
+                className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-glass-border bg-background text-primary transition hover:border-accent"
+              >
+                <Heart
+                  className={`h-5 w-5 ${
+                    isWishlisted ? "fill-accent text-accent" : "text-secondary"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {cartError && (
+              <p role="alert" className="mt-3 text-xs text-danger">
+                {cartError}
+              </p>
+            )}
+
+            {/* Back-in-stock Opt-In */}
+            {isOutOfStock && (
+              <div className="mt-4 rounded-xl border border-glass-border bg-background p-3.5">
+                <button
+                  type="button"
+                  onClick={handleStockAlert}
+                  disabled={alertBusy}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-glass-border bg-card px-4 py-2 text-xs font-semibold text-primary transition hover:border-accent"
+                >
+                  <Bell className="h-3.5 w-3.5 text-accent" />
+                  {alertBusy ? "Saving..." : "Notify Me When Back in Stock"}
+                </button>
+                {alertMessage && (
+                  <p className="mt-2 text-center text-xs text-secondary">
+                    {alertMessage}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-glass-border bg-background p-3.5 text-xs text-secondary">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+              <span>
+                {selectedVariant?.deliveryTerms ||
+                  game.deliveryTerms ||
+                  "Manual UPI verification. Delivery details become available in My Orders once payment is verified by an admin."}
+              </span>
+            </div>
           </div>
-        </section>
-
-        {/* Footer navigation */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-sm text-secondary transition hover:text-accent"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Continue Exploring Games
-          </Link>
-
-          <p className="text-xs text-secondary">
-            Nexus Gaming Marketplace
-          </p>
         </div>
       </div>
 
-      {/* Scroll to top */}
-      <button
-        type="button"
-        onClick={scrollToTop}
-        aria-label="Scroll to top"
-        className="fixed bottom-6 right-6 z-20 flex h-12 w-12 items-center justify-center rounded-full border border-accent/30 bg-card/90 text-accent shadow-lg backdrop-blur transition hover:-translate-y-1 hover:bg-accent/20"
-      >
-        <ArrowUp className="h-5 w-5" />
-      </button>
+      {/* Description & Requirements */}
+      <section className="mt-10 grid gap-6 lg:grid-cols-12">
+        <div className="rounded-2xl border border-glass-border bg-card p-6 lg:col-span-7">
+          <h2 className="mb-3 text-lg font-bold text-primary">
+            About This Game
+          </h2>
+          <p className="whitespace-pre-line text-sm leading-7 text-secondary">
+            {game.description}
+          </p>
+        </div>
+
+        {game.requirements && (
+          <div className="rounded-2xl border border-glass-border bg-card p-6 lg:col-span-5">
+            <h2 className="mb-3 text-lg font-bold text-primary">
+              System / Platform Requirements
+            </h2>
+            <p className="whitespace-pre-line text-sm leading-6 text-secondary">
+              {game.requirements}
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* Verified Purchase Reviews */}
+      <section className="mt-10 rounded-2xl border border-glass-border bg-card p-6">
+        <h2 className="mb-5 text-xl font-bold text-primary">
+          Verified Buyer Reviews
+        </h2>
+
+        {currentUser && (
+          <form
+            onSubmit={handleSubmitReview}
+            className="mb-8 rounded-xl border border-glass-border bg-background p-4"
+          >
+            <div className="hidden" aria-hidden="true">
+              <label htmlFor="review-website">Website</label>
+              <input
+                id="review-website"
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                value={reviewWebsite}
+                onChange={(e) => setReviewWebsite(e.target.value)}
+              />
+            </div>
+            <p className="mb-3 text-sm font-semibold text-primary">
+              Write a review (requires verified purchase of this game)
+            </p>
+            <div className="mb-3 flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setReviewRating(star)}
+                  aria-label={`${star} stars`}
+                  className="cursor-pointer p-1"
+                >
+                  <Star
+                    className={`h-5 w-5 ${
+                      star <= reviewRating
+                        ? "fill-accent text-accent"
+                        : "text-secondary"
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={3}
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder="Share your experience with this title..."
+              className="w-full rounded-lg border border-glass-border bg-card p-3 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
+            />
+            {reviewError && (
+              <p className="mt-2 text-xs text-danger">{reviewError}</p>
+            )}
+            {reviewSuccess && (
+              <p className="mt-2 flex items-center gap-1 text-xs text-success">
+                <Check className="h-3.5 w-3.5" />
+                {reviewSuccess}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={reviewBusy}
+              className="mt-3 cursor-pointer rounded-lg bg-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-50"
+            >
+              {reviewBusy ? "Submitting..." : "Submit Review"}
+            </button>
+          </form>
+        )}
+
+        {reviews.length === 0 ? (
+          <p className="text-sm text-secondary">
+            No verified reviews yet for this game.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {reviews.map((rev) => (
+              <div
+                key={rev.id}
+                className="rounded-xl border border-glass-border bg-background p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-primary">
+                      {rev.userName || "Verified Buyer"}
+                    </span>
+                    <span className="rounded bg-success/15 px-2 py-0.5 text-[10px] font-semibold text-success">
+                      Verified Purchase
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleReportReview(rev.id)}
+                    title="Report review"
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs text-secondary hover:text-danger"
+                  >
+                    <Flag className="h-3 w-3" />
+                    Report
+                  </button>
+                </div>
+                <div className="mt-1 flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star
+                      key={s}
+                      className={`h-3.5 w-3.5 ${
+                        s <= (Number(rev.rating) || 0)
+                          ? "fill-accent text-accent"
+                          : "text-secondary/40"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <p className="mt-2 text-sm text-secondary">{rev.comment}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Related Games */}
+      {relatedGames.length > 0 && (
+        <section className="mt-12">
+          <h2 className="mb-5 text-xl font-bold text-primary">
+            Related Games
+          </h2>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {relatedGames.map((g) => (
+              <GameCard key={g.id} game={g} onAddToCart={addToCart} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recently Viewed */}
+      {recentGames.length > 0 && (
+        <section className="mt-12">
+          <h2 className="mb-5 text-xl font-bold text-primary">
+            Recently Viewed
+          </h2>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {recentGames.map((g) => (
+              <GameCard key={g.id} game={g} onAddToCart={addToCart} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

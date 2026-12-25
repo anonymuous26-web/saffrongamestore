@@ -12,6 +12,15 @@ const EMPTY_FORM = {
   title: "",
   description: "",
   price: "",
+  originalPrice: "",
+  platform: "PC",
+  edition: "Standard",
+  publisher: "",
+  trailerUrl: "",
+  deliveryTerms: "",
+  requirements: "",
+  screenshotsText: "",
+  variants: [],
   imageUrl: "",
   category: "",
   stockCount: "",
@@ -47,6 +56,20 @@ export default function GameForm({
           game.price !== undefined && game.price !== null
             ? String(game.price)
             : "",
+        originalPrice:
+          game.originalPrice !== undefined && game.originalPrice !== null
+            ? String(game.originalPrice)
+            : "",
+        platform: game.platform || "PC",
+        edition: game.edition || "Standard",
+        publisher: game.publisher || "",
+        trailerUrl: game.trailerUrl || "",
+        deliveryTerms: game.deliveryTerms || "",
+        requirements: game.requirements || "",
+        screenshotsText: Array.isArray(game.screenshots)
+          ? game.screenshots.join("\n")
+          : "",
+        variants: Array.isArray(game.variants) ? game.variants : [],
         imageUrl: game.imageUrl || "",
         category: game.category || "",
         stockCount:
@@ -303,6 +326,20 @@ export default function GameForm({
         title,
         description,
         price,
+        originalPrice: formData.originalPrice
+          ? Number(formData.originalPrice)
+          : null,
+        platform: formData.platform || "PC",
+        edition: formData.edition || "Standard",
+        publisher: formData.publisher.trim(),
+        trailerUrl: formData.trailerUrl.trim(),
+        deliveryTerms: formData.deliveryTerms.trim(),
+        requirements: formData.requirements.trim(),
+        screenshots: formData.screenshotsText
+          .split(/[\n,]/)
+          .map((u) => u.trim())
+          .filter((u) => u.startsWith("http")),
+        variants: formData.variants || [],
         imageUrl,
         category,
         stockCount,
@@ -551,6 +588,183 @@ export default function GameForm({
           />
           Upcoming game (enable pre-order in store)
         </label>
+
+        {/* Extended Metadata & Variants */}
+        <details className="rounded-xl border border-glass-border bg-background/60 p-4 text-xs">
+          <summary className="cursor-pointer font-semibold text-accent">
+            Platform, Original Price, Variants &amp; Media (Optional)
+          </summary>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-secondary">Platform</label>
+              <select
+                value={formData.platform}
+                onChange={(e) => updateField("platform", e.target.value)}
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              >
+                <option value="PC">PC</option>
+                <option value="PlayStation">PlayStation</option>
+                <option value="Xbox">Xbox</option>
+                <option value="Subscriptions">Subscriptions</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-secondary">Edition</label>
+              <input
+                value={formData.edition}
+                onChange={(e) => updateField("edition", e.target.value)}
+                placeholder="Standard, Deluxe..."
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-secondary">
+                Original Price (MRP ₹, optional)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={formData.originalPrice}
+                onChange={(e) => updateField("originalPrice", e.target.value)}
+                placeholder="e.g. 2999"
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-secondary">Publisher</label>
+              <input
+                value={formData.publisher}
+                onChange={(e) => updateField("publisher", e.target.value)}
+                placeholder="e.g. Rockstar Games"
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-secondary">
+                YouTube Trailer URL (optional)
+              </label>
+              <input
+                value={formData.trailerUrl}
+                onChange={(e) => updateField("trailerUrl", e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=..."
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-secondary">
+                Delivery Terms (optional)
+              </label>
+              <input
+                value={formData.deliveryTerms}
+                onChange={(e) => updateField("deliveryTerms", e.target.value)}
+                placeholder="e.g. Offline Steam account access via verified order"
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-secondary">
+                System Requirements (optional)
+              </label>
+              <textarea
+                rows={2}
+                value={formData.requirements}
+                onChange={(e) => updateField("requirements", e.target.value)}
+                placeholder="OS, RAM, GPU, Storage..."
+                className="w-full rounded-lg border border-glass-border bg-card p-2 text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-secondary">
+                Screenshot URLs (one per line)
+              </label>
+              <textarea
+                rows={2}
+                value={formData.screenshotsText}
+                onChange={(e) => updateField("screenshotsText", e.target.value)}
+                placeholder="https://..."
+                className="w-full rounded-lg border border-glass-border bg-card p-2 text-primary"
+              />
+            </div>
+          </div>
+
+          {/* Variants */}
+          <div className="mt-4 border-t border-glass-border pt-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="font-semibold text-primary">
+                Editions / Variants ({(formData.variants || []).length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  updateField("variants", [
+                    ...(formData.variants || []),
+                    {
+                      id: `var-${Date.now()}`,
+                      label: "",
+                      platform: formData.platform || "PC",
+                      price: formData.price || "0",
+                      stockCount: formData.stockCount || "5",
+                    },
+                  ])
+                }
+                className="cursor-pointer rounded border border-accent/40 bg-accent/15 px-2.5 py-1 font-semibold text-accent"
+              >
+                + Add Variant
+              </button>
+            </div>
+            <div className="space-y-2">
+              {(formData.variants || []).map((v, idx) => (
+                <div key={v.id || idx} className="grid grid-cols-4 gap-2">
+                  <input
+                    value={v.label || ""}
+                    onChange={(e) => {
+                      const next = [...formData.variants];
+                      next[idx] = { ...next[idx], label: e.target.value };
+                      updateField("variants", next);
+                    }}
+                    placeholder="Label (e.g. PS5)"
+                    className="rounded border border-glass-border bg-card px-2 py-1 text-primary"
+                  />
+                  <input
+                    type="number"
+                    value={v.price ?? ""}
+                    onChange={(e) => {
+                      const next = [...formData.variants];
+                      next[idx] = { ...next[idx], price: e.target.value };
+                      updateField("variants", next);
+                    }}
+                    placeholder="Price ₹"
+                    className="rounded border border-glass-border bg-card px-2 py-1 text-primary"
+                  />
+                  <input
+                    type="number"
+                    value={v.stockCount ?? ""}
+                    onChange={(e) => {
+                      const next = [...formData.variants];
+                      next[idx] = { ...next[idx], stockCount: e.target.value };
+                      updateField("variants", next);
+                    }}
+                    placeholder="Stock"
+                    className="rounded border border-glass-border bg-card px-2 py-1 text-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateField(
+                        "variants",
+                        formData.variants.filter((_, i) => i !== idx)
+                      )
+                    }
+                    className="cursor-pointer rounded border border-danger/40 text-danger"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </details>
 
         {error && (
           <p role="alert" className="text-sm text-red-500">

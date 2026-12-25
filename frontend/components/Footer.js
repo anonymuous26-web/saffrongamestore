@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Gamepad2, MessageCircle, ShieldCheck } from "lucide-react";
+import { openCookiePreferences } from "@/components/ConsentBanner";
+
+const WHATSAPP_NUMBER =
+  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916206648687";
 
 export default function Footer() {
   const pathname = usePathname();
@@ -12,50 +16,63 @@ export default function Footer() {
   }
 
   return (
-    <footer className="mt-auto border-t border-glass-border/50 bg-card/60 backdrop-blur-md">
-      <div className="container mx-auto max-w-6xl px-4 py-10">
+    <footer className="mt-auto border-t border-glass-border bg-header">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3 sm:col-span-2">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-lg font-bold text-accent"
+              className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-primary"
             >
-              <Gamepad2 className="h-5 w-5" />
-              Nexus Gaming Marketplace
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
+                <Gamepad2 className="h-4 w-4" />
+              </span>
+              NEXUS<span className="text-accent">.</span>
             </Link>
             <p className="max-w-md text-sm leading-6 text-secondary">
-              Affordable offline game accounts with manual UPI verification and
-              fast digital delivery across India.
+              Digital PC and console game editions with transparent pricing,
+              manual UPI verification, and dedicated customer support.
             </p>
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Verified UPI Checkout
+            <div className="inline-flex items-center gap-2 rounded-lg border border-glass-border bg-card px-3 py-1.5 text-xs font-medium text-secondary">
+              <ShieldCheck className="h-3.5 w-3.5 text-success" />
+              Server-Verified UPI Checkout
             </div>
           </div>
 
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-primary">
-              Store
+              Marketplace
             </h3>
-            <ul className="space-y-2 text-sm text-secondary">
+            <ul className="space-y-2.5 text-sm text-secondary">
               <li>
-                <Link href="/" className="transition hover:text-accent">
-                  Browse Games
+                <Link href="/explore" className="transition hover:text-accent">
+                  All Games
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/explore?platform=PC"
+                  className="transition hover:text-accent"
+                >
+                  PC Games
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/explore?platform=PlayStation"
+                  className="transition hover:text-accent"
+                >
+                  PlayStation
                 </Link>
               </li>
               <li>
                 <Link href="/orders" className="transition hover:text-accent">
-                  My Orders
+                  Track Orders
                 </Link>
               </li>
               <li>
-                <Link href="/checkout" className="transition hover:text-accent">
-                  Checkout
-                </Link>
-              </li>
-              <li>
-                <Link href="/contact" className="transition hover:text-accent">
-                  Contact Support
+                <Link href="/support" className="transition hover:text-accent">
+                  FAQs &amp; Support Tickets
                 </Link>
               </li>
             </ul>
@@ -63,9 +80,9 @@ export default function Footer() {
 
           <div>
             <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.15em] text-primary">
-              Legal &amp; Support
+              Legal &amp; Contact
             </h3>
-            <ul className="space-y-2 text-sm text-secondary">
+            <ul className="space-y-2.5 text-sm text-secondary">
               <li>
                 <Link
                   href="/privacy-policy"
@@ -88,11 +105,33 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link
+                  href="/data-security"
+                  className="transition hover:text-accent"
+                >
+                  Data Security
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="transition hover:text-accent">
+                  Contact &amp; Grievance Officer
+                </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openCookiePreferences}
+                  className="cursor-pointer transition hover:text-accent"
+                >
+                  Cookie Preferences
+                </button>
+              </li>
+              <li>
                 <a
-                  href="https://wa.me/916206648687"
+                  href={`https://wa.me/${WHATSAPP_NUMBER}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-emerald-300 transition hover:text-emerald-200"
+                  className="inline-flex items-center gap-1.5 font-medium text-success transition hover:opacity-85"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   WhatsApp Support
@@ -102,12 +141,15 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-glass-border/40 pt-6 text-xs text-secondary/80 sm:flex-row">
+        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-glass-border pt-6 text-xs text-secondary sm:flex-row">
           <p>
             &copy; {new Date().getFullYear()} Nexus Gaming Marketplace. All
-            rights reserved.
+            rights reserved. (18+ Only)
           </p>
-          <p>Digital Game Accounts &bull; UPI Payments &bull; India</p>
+          <p>
+            DPDP Act, 2023 Compliant &bull; Grievance Officer: Mon–Sat, 10 AM –
+            7 PM IST
+          </p>
         </div>
       </div>
     </footer>

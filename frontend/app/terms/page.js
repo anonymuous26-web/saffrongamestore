@@ -3,29 +3,40 @@ import Link from "next/link";
 export const metadata = {
   title: "Terms of Service | Nexus Gaming Marketplace",
   description:
-    "Terms and conditions for purchasing digital game accounts on Nexus Gaming Marketplace.",
+    "Terms, 18+ eligibility, DPDP consent, and UPI verification rules for Nexus Gaming Marketplace.",
 };
 
 export default function TermsPage() {
   return (
     <main className="mx-auto max-w-4xl px-4 py-12">
-      <div className="rounded-2xl border border-glass-border/50 bg-card/60 p-6 sm:p-10">
+      <div className="rounded-2xl border border-glass-border bg-card p-6 sm:p-10">
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-accent">
           Legal
         </p>
-        <h1 className="mb-4 text-3xl font-bold text-primary">Terms of Service</h1>
+        <h1 className="mb-2 text-3xl font-bold text-primary">
+          Terms of Service
+        </h1>
         <p className="mb-8 text-sm text-secondary">
-          Last updated: November 2026
+          Last updated: December 2026
         </p>
 
         <div className="space-y-6 text-sm leading-7 text-secondary">
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              1. Acceptance of Terms
+              1. 18+ Age Eligibility &amp; Acceptance
             </h2>
             <p>
-              By accessing or placing an order on Nexus Gaming Marketplace, you
-              agree to comply with these Terms of Service and our{" "}
+              By accessing Nexus Gaming Marketplace or placing an order, you
+              confirm that you are at least <strong>18 years old</strong> (or
+              have verifiable parent/guardian consent) and agree to these Terms,
+              our{" "}
+              <Link
+                href="/privacy-policy"
+                className="text-accent hover:underline"
+              >
+                Privacy Policy (DPDP Act, 2023)
+              </Link>
+              , and our{" "}
               <Link
                 href="/refund-policy"
                 className="text-accent hover:underline"
@@ -38,49 +49,59 @@ export default function TermsPage() {
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              2. Digital Products &amp; Offline Accounts
+              2. Digital Products &amp; Usage Terms
             </h2>
             <p>
-              Products listed on this marketplace are digital shared offline
-              game accounts unless explicitly stated otherwise. Buyers must
-              follow the provided offline-mode usage instructions and must not
-              attempt to change account passwords, emails, or security
-              settings.
+              Products listed are digital PC and console game editions/access
+              configured per each product&apos;s delivery terms. Buyers must
+              follow the provided setup instructions and must not alter account
+              passwords, emails, or security settings on shared offline
+              editions.
             </p>
           </section>
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              3. Payment Verification
+              3. Server-Verified Pricing &amp; Manual UPI Verification
             </h2>
             <p>
-              Orders placed via UPI remain in pending status until a store
-              administrator verifies the UTR/transaction reference against
-              received merchant funds. Submitting fake, duplicate, or altered
-              UTR references will result in order rejection and account
-              suspension.
+              All prices are in Indian Rupees (INR). Discounts, stock, and totals
+              are verified on our server using idempotency protection to prevent
+              duplicate orders. Submitting a UTR reference does not mark an
+              order paid; orders remain pending until an administrator verifies
+              receipt against merchant UPI records. Submitting fake or altered
+              UTRs results in immediate rejection and account suspension.
             </p>
           </section>
 
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              4. Pricing &amp; Availability
+              4. Governing Law &amp; Jurisdiction
             </h2>
             <p>
-              All prices are listed in Indian Rupees (INR) and are subject to
-              change without prior notice. Final order totals and promo
-              discounts are calculated and validated on our server at checkout.
+              These Terms are governed by the laws of India, including the
+              Information Technology Act, 2000 and the Digital Personal Data
+              Protection Act, 2023.
             </p>
           </section>
 
-          <section>
+          <section className="rounded-xl border border-glass-border bg-background p-5">
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              5. Support
+              5. Grievance Officer &amp; Support Timings
             </h2>
             <p>
-              For order assistance or account access help, please visit our{" "}
+              <strong>Grievance Officer:</strong> Nexus Gaming Marketplace
+              <br />
+              <strong>Timings:</strong> Monday – Saturday, 10:00 AM – 7:00 PM
+              IST (excluding public holidays)
+              <br />
+              <strong>Escalation:</strong>{" "}
+              <Link href="/support" className="text-accent hover:underline">
+                Open a Support Ticket
+              </Link>{" "}
+              or visit{" "}
               <Link href="/contact" className="text-accent hover:underline">
-                Contact page
+                Contact Us
               </Link>
               .
             </p>

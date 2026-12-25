@@ -92,7 +92,7 @@ export default function UpiQrBox({
       ctx.fillRect(0, 0, cardWidth, cardHeight);
 
       // Subtle top accent bar
-      ctx.fillStyle = "#06b6d4";
+      ctx.fillStyle = "#FF6A00";
       ctx.fillRect(0, 0, cardWidth, 10);
 
       // Merchant title
@@ -106,7 +106,7 @@ export default function UpiQrBox({
         Number.isFinite(Number(amount)) && Number(amount) > 0
           ? `Pay ₹${Number(amount).toFixed(2)}`
           : "Scan & Pay via UPI";
-      ctx.fillStyle = "#0369a1";
+      ctx.fillStyle = "#FF6A00";
       ctx.font = "bold 20px system-ui, -apple-system, sans-serif";
       ctx.fillText(formattedAmount, cardWidth / 2, 84);
 
@@ -203,7 +203,7 @@ export default function UpiQrBox({
         {showOpenApp && (
           <a
             href={resolvedLink}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-xs font-bold text-black transition hover:bg-cyan-300"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-xs font-bold text-white transition hover:bg-accent-hover"
           >
             Open UPI app
             <ExternalLink className="h-3.5 w-3.5" />

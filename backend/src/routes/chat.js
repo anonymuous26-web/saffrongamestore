@@ -1,7 +1,12 @@
 import express from "express";
 import { GoogleGenAI } from "@google/genai";
+import { getCircuitBreaker, CircuitOpenError } from "../lib/circuitBreaker.js";
 
 const router = express.Router();
+const geminiBreaker = getCircuitBreaker("gemini-ai", {
+  failureThreshold: 4,
+  resetTimeoutMs: 30_000,
+});
 
 // Change this only to a model available to your Gemini API key.
 const GEMINI_MODEL = "gemini-3.8-flash";
@@ -192,38 +197,40 @@ function getPublicError(status) {
 }
 
 async function generateReply(ai, contents) {
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      return await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-        },
-      });
-    } catch (error) {
-      const status = getErrorStatus(error);
-      const transient = [429, 500, 502, 503, 504].includes(status);
+  return geminiBreaker.exec(async () => {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            maxOutputTokens: MAX_OUTPUT_TOKENS,
+          },
+        });
+      } catch (error) {
+        const status = getErrorStatus(error);
+        const transient = [429, 500, 502, 503, 504].includes(status);
 
-      console.error("Nexus Gemini request failed:", {
-        status: status || "unknown",
-        attempt: attempt + 1,
-        model: GEMINI_MODEL,
-      });
+        console.error("Nexus Gemini request failed:", {
+          status: status || "unknown",
+          attempt: attempt + 1,
+          model: GEMINI_MODEL,
+        });
 
-      if (!transient || attempt === MAX_RETRIES) {
-        throw error;
+        if (!transient || attempt === MAX_RETRIES) {
+          throw error;
+        }
+
+        const delay = Math.min(1000 * 2 ** attempt, 4000);
+        const jitter = Math.floor(Math.random() * 300);
+
+        await sleep(delay + jitter);
       }
-
-      const delay = Math.min(1000 * 2 ** attempt, 4000);
-      const jitter = Math.floor(Math.random() * 300);
-
-      await sleep(delay + jitter);
     }
-  }
 
-  throw new Error("Gemini request attempts exhausted.");
+    throw new Error("Gemini request attempts exhausted.");
+  });
 }
 
 router.post(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   onSnapshot,
@@ -10,338 +10,802 @@ import {
   limit,
 } from "firebase/firestore";
 import {
-  ShieldCheck,
-  Zap,
-  Headphones,
-  Sparkles,
-  QrCode,
-  Gamepad2,
-  CheckCircle2,
   ArrowRight,
-  Compass,
+  ChevronLeft,
+  ChevronRight,
+  Monitor,
+  Gamepad2,
+  Tv,
+  Layers,
+  Tag,
+  Sparkles,
   Clock3,
+  QrCode,
+  ShieldCheck,
+  CheckCircle2,
+  ShoppingCart,
+  ExternalLink,
+  Package,
 } from "lucide-react";
 
 import { db } from "@/firebase";
 import { useCart } from "@/contexts/CartContext";
+import { apiUrl, fetchJsonDeduped } from "@/lib/api";
 import GameCard from "@/components/GameCard";
-import MarqueeBanner from "@/components/MarqueeBanner";
+
+const PLATFORMS = [
+  {
+    name: "PC",
+    subtitle: "Steam, Epic & Offline Editions",
+    icon: Monitor,
+    href: "/explore?platform=PC",
+  },
+  {
+    name: "PlayStation",
+    subtitle: "PS4 & PS5 Digital Editions",
+    icon: Gamepad2,
+    href: "/explore?platform=PlayStation",
+  },
+  {
+    name: "Xbox",
+    subtitle: "Series X|S & One Titles",
+    icon: Tv,
+    href: "/explore?platform=Xbox",
+  },
+  {
+    name: "Subscriptions",
+    subtitle: "Memberships & Passes",
+    icon: Layers,
+    href: "/explore?platform=Subscriptions",
+  },
+];
+
+const GENRES = [
+  "Action",
+  "Adventure",
+  "RPG",
+  "Sports",
+  "Racing",
+  "Strategy",
+  "Simulation",
+  "Indie",
+];
+
+const DEFAULT_SECTIONS = [
+  { key: "hero", visible: true, heading: "" },
+  { key: "platforms", visible: true, heading: "Shop by Platform" },
+  { key: "deals", visible: true, heading: "Featured Deals" },
+  { key: "spotlight", visible: true, heading: "Featured Spotlight" },
+  { key: "arrivals", visible: true, heading: "New Arrivals" },
+  { key: "genres", visible: true, heading: "Browse by Genre" },
+  { key: "how_it_works", visible: true, heading: "How It Works" },
+];
+
+const formatINR = (val) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(Number(val) || 0);
+
+function toMillis(val) {
+  if (!val) return 0;
+  if (typeof val.toMillis === "function") return val.toMillis();
+  if (typeof val.seconds === "number") return val.seconds * 1000;
+  const parsed = Date.parse(val);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 
 export default function Home() {
   const [games, setGames] = useState([]);
+  const [bundles, setBundles] = useState([]);
+  const [storefront, setStorefront] = useState(null);
   const [loading, setLoading] = useState(true);
   const [gamesError, setGamesError] = useState(false);
+
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [helpTab, setHelpTab] = useState("pc");
 
   const { addToCart } = useCart();
 
   useEffect(() => {
-    let isMounted = true;
-
+    let mounted = true;
     setLoading(true);
-    setGamesError(false);
+    let unsub = () => {};
 
-    const gamesRef = collection(db, "games");
-    const gamesQuery = query(
-      gamesRef,
-      orderBy("createdAt", "desc"),
-      limit(50)
-    );
-
-    const unsubscribe = onSnapshot(
-      gamesQuery,
-      (snapshot) => {
-        if (!isMounted) return;
-
-        const gamesData = snapshot.docs
-          .map((doc) => ({ id: doc.id, ...doc.data() }))
-          .filter((game) => game.draft !== true && game.hidden !== true);
-
-        setGames(gamesData);
+    Promise.all([
+      fetchJsonDeduped("/api/games?limit=80"),
+      fetchJsonDeduped("/api/storefront"),
+      fetchJsonDeduped("/api/bundles"),
+    ]).then(([gamesData, storefrontData, bundlesData]) => {
+      if (!mounted) return;
+      if (storefrontData) setStorefront(storefrontData);
+      if (Array.isArray(bundlesData?.bundles)) setBundles(bundlesData.bundles);
+      if (Array.isArray(gamesData?.games)) {
+        setGames(gamesData.games);
         setLoading(false);
         setGamesError(false);
-      },
-      (error) => {
-        console.error("Error fetching games:", error);
-
-        if (!isMounted) return;
-
-        setGamesError(true);
-        setLoading(false);
+        return;
       }
-    );
+
+      // Fallback to Firestore listener if backend catalog endpoint is unreachable
+      const gamesQuery = query(
+        collection(db, "games"),
+        orderBy("createdAt", "desc"),
+        limit(80)
+      );
+      unsub = onSnapshot(
+        gamesQuery,
+        (snap) => {
+          if (!mounted) return;
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((g) => g.draft !== true && g.hidden !== true);
+          setGames(list);
+          setLoading(false);
+          setGamesError(false);
+        },
+        (err) => {
+          console.error("Games load error:", err);
+          if (!mounted) return;
+          setGamesError(true);
+          setLoading(false);
+        }
+      );
+    });
 
     return () => {
-      isMounted = false;
-      unsubscribe();
+      mounted = false;
+      unsub();
     };
   }, []);
 
-  const featuredGames = useMemo(() => {
-    const marked = games.filter((g) => g.featured === true);
-    return (marked.length > 0 ? marked : games).slice(0, 6);
+  // Build up to 5 hero slides (admin-configured or derived from featured games)
+  const heroSlides = useMemo(() => {
+    if (Array.isArray(storefront?.heroSlides) && storefront.heroSlides.length > 0) {
+      return storefront.heroSlides.slice(0, 5);
+    }
+    const source = games.filter((g) => g.featured === true);
+    const fallback = (source.length > 0 ? source : games).slice(0, 3);
+    return fallback.map((g) => ({
+      id: g.id,
+      title: g.title || "Featured Release",
+      subtitle: g.description || "Verified digital edition with manual UPI checkout.",
+      platform: g.platform || "PC",
+      ctaLabel: "View Game",
+      ctaHref: `/games/${encodeURIComponent(g.id)}`,
+      imageUrl: g.imageUrl || "",
+    }));
+  }, [storefront, games]);
+
+  const sideTiles = useMemo(() => {
+    if (Array.isArray(storefront?.sideTiles) && storefront.sideTiles.length > 0) {
+      return storefront.sideTiles.slice(0, 2);
+    }
+    return [];
+  }, [storefront]);
+
+  const nextSlide = useCallback(() => {
+    if (heroSlides.length <= 1) return;
+    setSlideIndex((prev) => (prev + 1) % heroSlides.length);
+  }, [heroSlides.length]);
+
+  const prevSlide = useCallback(() => {
+    if (heroSlides.length <= 1) return;
+    setSlideIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
+  }, [heroSlides.length]);
+
+  useEffect(() => {
+    if (heroPaused || heroSlides.length <= 1) return undefined;
+    const id = window.setInterval(nextSlide, 6000);
+    return () => window.clearInterval(id);
+  }, [heroPaused, heroSlides.length, nextSlide]);
+
+  // Featured Deals (games with real originalPrice > price)
+  const dealGames = useMemo(() => {
+    return games
+      .filter((g) => {
+        const p = Number(g.price);
+        const op = Number(g.originalPrice);
+        return Number.isFinite(p) && Number.isFinite(op) && p > 0 && op > p;
+      })
+      .slice(0, 6);
   }, [games]);
 
+  // Featured Spotlight (admin-ordered spotlightGameIds -> featured flag -> fallback)
+  const spotlightGames = useMemo(() => {
+    const ids = Array.isArray(storefront?.spotlightGameIds)
+      ? storefront.spotlightGameIds
+      : [];
+    if (ids.length > 0) {
+      const map = new Map(games.map((g) => [g.id, g]));
+      const ordered = ids.map((id) => map.get(id)).filter(Boolean);
+      if (ordered.length > 0) return ordered.slice(0, 6);
+    }
+    const marked = games.filter((g) => g.featured === true);
+    return (marked.length > 0 ? marked : games).slice(0, 6);
+  }, [games, storefront]);
+
+  // New Arrivals (strictly sorted by createdAt)
   const newArrivals = useMemo(() => {
-    const featuredIds = new Set(featuredGames.map((g) => g.id));
-    const others = games.filter((g) => !featuredIds.has(g.id));
-    return (others.length > 0 ? others : games).slice(0, 6);
-  }, [games, featuredGames]);
+    return [...games]
+      .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt))
+      .slice(0, 6);
+  }, [games]);
+
+  // Genre counts from actual catalog
+  const genreCounts = useMemo(() => {
+    const counts = new Map();
+    for (const g of games) {
+      const cat = String(g.category || "").trim();
+      if (cat) counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    return GENRES.map((name) => ({
+      name,
+      count: counts.get(name) || 0,
+    }));
+  }, [games]);
+
+  const sections = useMemo(() => {
+    return Array.isArray(storefront?.sections) && storefront.sections.length > 0
+      ? storefront.sections
+      : DEFAULT_SECTIONS;
+  }, [storefront]);
+
+  const helpTabs = storefront?.helpTabs || {
+    pc: {
+      title: "PC Account Setup",
+      steps: [
+        "Place your order and pay via the UPI QR code at checkout.",
+        "Submit your UTR reference in My Orders for admin verification.",
+        "Reveal your verified delivery instructions in My Orders.",
+        "Follow the offline-mode setup guide before launching.",
+      ],
+      tutorialUrl: "",
+    },
+    console: {
+      title: "PlayStation & Xbox Setup",
+      steps: [
+        "Choose your console edition on the game page before adding to cart.",
+        "Complete UPI payment and submit your UTR in My Orders.",
+        "Track verification updates in your live order timeline.",
+        "Follow the verified delivery instructions in My Orders.",
+      ],
+      tutorialUrl: "",
+    },
+  };
 
   if (loading) {
     return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center py-12 px-4">
-        <div className="h-7 w-52 mb-4 bg-accent/20 rounded-lg animate-pulse" />
-        <div className="h-5 w-72 mb-8 bg-accent/10 rounded-lg animate-pulse" />
-        <div className="container mx-auto grid gap-6 sm:grid-cols-2 lg:grid-cols-3 max-w-7xl">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-10 h-[360px] animate-pulse rounded-2xl border border-glass-border bg-card" />
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div
               key={n}
-              className="h-96 rounded-2xl border border-glass-border bg-card/50 animate-pulse"
+              className="h-96 animate-pulse rounded-xl border border-glass-border bg-card"
             />
           ))}
         </div>
-      </div>
+      </main>
     );
   }
 
-  return (
-    <div className="min-h-[80vh] relative overflow-hidden">
-      {/* Background atmosphere */}
-      <div className="absolute inset-0 -z-10 pointer-events-none">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--background)_0,_var(--background)_35%,rgba(0,229,255,0.06)_80%)]" />
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg width%3D%2260%22 height%3D%2260%22 viewBox%3D%220 0 60 60%22 xmlns%3D%22http://www.w3.org/2000/svg%22%3E%3Cg fill%3D%22none%22 fill-rule%3D%22evenodd%22%3E%3Cg fill%3D%22%2300E5FF%22 fill-opacity%3D%220.04%22%3E%3Ccircle cx%3D%2230%22 cy%3D%2230%22 r%3D%222%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')]" />
-      </div>
+  const currentSlide = heroSlides[slideIndex] || heroSlides[0];
 
-      <div className="relative z-10">
-        <MarqueeBanner />
+  function renderSection(section) {
+    if (section.visible === false) return null;
 
-        <div className="container mx-auto max-w-7xl px-4 py-10 sm:py-14">
-          {/* Storefront Hero */}
-          <header className="mb-14 text-center">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-              <Sparkles className="h-3.5 w-3.5" />
-              Verified Digital Storefront
+    switch (section.key) {
+      case "hero": {
+        if (!currentSlide) return null;
+        return (
+          <section
+            key="hero"
+            aria-label="Featured campaigns"
+            className="grid gap-4 lg:grid-cols-12"
+          >
+            {/* Main Cinematic Carousel */}
+            <div
+              tabIndex={0}
+              onMouseEnter={() => setHeroPaused(true)}
+              onMouseLeave={() => setHeroPaused(false)}
+              onFocus={() => setHeroPaused(true)}
+              onBlur={() => setHeroPaused(false)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight") nextSlide();
+                if (e.key === "ArrowLeft") prevSlide();
+              }}
+              className={`relative overflow-hidden rounded-2xl border border-glass-border bg-card ${
+                sideTiles.length > 0 ? "lg:col-span-8" : "lg:col-span-12"
+              }`}
+            >
+              <div className="relative aspect-[16/10] w-full sm:aspect-[21/9]">
+                {currentSlide.imageUrl ? (
+                  <img
+                    src={currentSlide.imageUrl}
+                    alt={currentSlide.title}
+                    loading={slideIndex === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="h-full w-full bg-elevated" />
+                )}
+
+                {/* Readable scrim */}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D] via-[#0B0B0D]/60 to-transparent sm:bg-gradient-to-r sm:from-[#0B0B0D]/95 sm:via-[#0B0B0D]/65 sm:to-transparent" />
+
+                <div className="absolute inset-0 flex flex-col justify-end p-5 sm:justify-center sm:p-10">
+                  <div className="max-w-xl space-y-3">
+                    {currentSlide.platform && (
+                      <span className="inline-block rounded-md bg-accent px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-white">
+                        {currentSlide.platform}
+                      </span>
+                    )}
+
+                    <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl">
+                      {currentSlide.title}
+                    </h1>
+
+                    {currentSlide.subtitle && (
+                      <p className="line-clamp-2 text-sm text-neutral-200 sm:text-base">
+                        {currentSlide.subtitle}
+                      </p>
+                    )}
+
+                    <div className="pt-1">
+                      <Link
+                        href={currentSlide.ctaHref || "/explore"}
+                        className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover"
+                      >
+                        {currentSlide.ctaLabel || "Explore Deal"}
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+
+                {heroSlides.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={prevSlide}
+                      aria-label="Previous campaign slide"
+                      className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border border-white/20 bg-black/60 text-white transition hover:border-accent hover:bg-black/80"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextSlide}
+                      aria-label="Next campaign slide"
+                      className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg border border-white/20 bg-black/60 text-white transition hover:border-accent hover:bg-black/80"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+
+                    <div className="absolute bottom-3 right-4 flex items-center gap-1.5">
+                      {heroSlides.map((s, idx) => (
+                        <button
+                          key={s.id || idx}
+                          type="button"
+                          onClick={() => setSlideIndex(idx)}
+                          aria-label={`Go to slide ${idx + 1}`}
+                          className={`h-2 cursor-pointer rounded-full transition-all ${
+                            idx === slideIndex
+                              ? "w-6 bg-accent"
+                              : "w-2 bg-white/40 hover:bg-white/70"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
 
-            <h1 className="text-3xl font-bold tracking-tight text-primary sm:text-5xl">
-              <span className="text-accent">Nexus</span> Gaming Marketplace
-            </h1>
+            {/* Optional 2 Side Campaign Tiles (Desktop only) */}
+            {sideTiles.length > 0 && (
+              <div className="hidden gap-4 lg:col-span-4 lg:grid lg:grid-rows-2">
+                {sideTiles.map((tile, idx) => (
+                  <Link
+                    key={tile.id || idx}
+                    href={tile.ctaHref || "/explore"}
+                    className="group relative flex flex-col justify-end overflow-hidden rounded-2xl border border-glass-border bg-card p-5 transition hover:border-accent"
+                  >
+                    {tile.imageUrl && (
+                      <img
+                        src={tile.imageUrl}
+                        alt={tile.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="absolute inset-0 h-full w-full object-cover opacity-50 transition-transform duration-300 group-hover:scale-105"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D] via-[#0B0B0D]/60 to-transparent" />
+                    <div className="relative z-10">
+                      <h2 className="text-lg font-bold text-white">
+                        {tile.title}
+                      </h2>
+                      {tile.subtitle && (
+                        <p className="mt-1 text-xs text-neutral-300">
+                          {tile.subtitle}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      }
 
-            <p className="mx-auto mt-3 max-w-2xl text-base text-secondary sm:text-lg">
-              Premium shared offline game accounts at unbeatable prices, backed
-              by verified UPI checkout.
-            </p>
-
-            {/* Trust Strip */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 text-xs font-medium text-secondary sm:gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-card/80 px-3.5 py-1.5 backdrop-blur-sm">
-                <Zap className="h-3.5 w-3.5 text-accent" />
-                Fast Digital Delivery
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-card/80 px-3.5 py-1.5 backdrop-blur-sm">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                Verified UPI Checkout
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-glass-border bg-card/80 px-3.5 py-1.5 backdrop-blur-sm">
-                <Headphones className="h-3.5 w-3.5 text-accent" />
-                WhatsApp Support
-              </span>
-            </div>
-
-            {/* Hero CTAs */}
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+      case "platforms":
+        return (
+          <section key="platforms" aria-label="Shop by platform">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                {section.heading || "Shop by Platform"}
+              </h2>
               <Link
                 href="/explore"
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-[0_0_24px_rgba(0,229,255,0.25)] transition hover:opacity-95"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
               >
-                <Compass className="h-4 w-4" />
-                Explore Full Catalogue ({games.length})
-              </Link>
-
-              <Link
-                href="/orders"
-                className="inline-flex items-center gap-2 rounded-xl border border-glass-border bg-card/80 px-6 py-3 text-sm font-semibold text-primary transition hover:border-accent/50 hover:text-accent"
-              >
-                My Orders
+                All platforms
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
-          </header>
 
-          {gamesError ? (
-            <div className="rounded-2xl border border-glass-border bg-card/70 py-16 text-center px-4">
-              <p className="text-lg text-secondary">
-                Unable to load games. Please check your connection and try
-                again.
-              </p>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="mt-4 rounded-xl bg-accent/20 px-5 py-2.5 text-sm font-semibold text-accent transition hover:bg-accent/30"
-              >
-                Try Again
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-16">
-              {/* Featured Spotlight */}
-              <section aria-label="Featured Games">
-                <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                      Handpicked Titles
-                    </p>
-                    <h2 className="mt-1 text-2xl font-bold text-primary">
-                      Featured Spotlight
-                    </h2>
-                  </div>
-
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {PLATFORMS.map((p) => {
+                const Icon = p.icon;
+                return (
                   <Link
-                    href="/explore"
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent transition hover:underline"
+                    key={p.name}
+                    href={p.href}
+                    className="group flex flex-col justify-between rounded-xl border border-glass-border bg-card p-5 transition hover:border-accent hover:bg-elevated"
                   >
-                    Browse all games
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </div>
-
-                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                  {featuredGames.map((game) => (
-                    <GameCard
-                      key={game.id}
-                      game={game}
-                      onAddToCart={addToCart}
-                      className="hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300"
-                    />
-                  ))}
-                </div>
-              </section>
-
-              {/* New Arrivals */}
-              {newArrivals.length > 0 && games.length > 6 && (
-                <section aria-label="New Arrivals">
-                  <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                        <Clock3 className="h-3.5 w-3.5" />
-                        Just Added
-                      </p>
-                      <h2 className="mt-1 text-2xl font-bold text-primary">
-                        New Arrivals
-                      </h2>
+                    <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-accent/15 text-accent">
+                      <Icon className="h-5 w-5" />
                     </div>
-
-                    <Link
-                      href="/explore"
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent transition hover:underline"
-                    >
-                      Search &amp; filter all ({games.length})
-                      <ArrowRight className="h-4 w-4" />
-                    </Link>
-                  </div>
-
-                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                    {newArrivals.map((game) => (
-                      <GameCard
-                        key={game.id}
-                        game={game}
-                        onAddToCart={addToCart}
-                        className="hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300"
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-            </div>
-          )}
-
-          {/* How It Works */}
-          <section
-            aria-label="How Nexus Gaming works"
-            className="mt-16 rounded-2xl border border-glass-border bg-card/70 p-6 backdrop-blur-md sm:p-8"
-          >
-            <div className="mb-6 text-center">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
-                Simple &amp; Transparent
-              </p>
-              <h2 className="mt-1 text-2xl font-bold text-primary">
-                How It Works
-              </h2>
-            </div>
-
-            <div className="grid gap-5 sm:grid-cols-3">
-              <div className="rounded-xl border border-glass-border/70 bg-background/50 p-5">
-                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                  <Gamepad2 className="h-5 w-5" />
-                </div>
-                <h3 className="font-semibold text-primary">
-                  1. Pick Your Game
-                </h3>
-                <p className="mt-1.5 text-sm leading-6 text-secondary">
-                  Browse our catalogue, check stock availability, and click Add
-                  to Cart to go straight to checkout.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-glass-border/70 bg-background/50 p-5">
-                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                  <QrCode className="h-5 w-5" />
-                </div>
-                <h3 className="font-semibold text-primary">
-                  2. Pay via UPI QR
-                </h3>
-                <p className="mt-1.5 text-sm leading-6 text-secondary">
-                  Scan or download the UPI QR code at checkout or in My Orders
-                  and submit your UTR reference.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-glass-border/70 bg-background/50 p-5">
-                <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-400">
-                  <CheckCircle2 className="h-5 w-5" />
-                </div>
-                <h3 className="font-semibold text-primary">
-                  3. Verified &amp; Delivered
-                </h3>
-                <p className="mt-1.5 text-sm leading-6 text-secondary">
-                  Our team verifies your transaction quickly and updates your
-                  order status in real time.
-                </p>
-              </div>
+                    <div>
+                      <h3 className="font-bold text-primary group-hover:text-accent">
+                        {p.name}
+                      </h3>
+                      <p className="mt-1 text-xs text-secondary">{p.subtitle}</p>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </section>
-        </div>
+        );
 
-        {/* Floating scroll-to-top button */}
-        <div className="fixed bottom-6 right-6 z-40 flex items-center justify-center">
+      case "deals":
+        if (dealGames.length === 0 && bundles.length === 0) return null;
+        return (
+          <section key="deals" aria-label="Featured deals and bundles">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Tag className="h-5 w-5 text-accent" />
+                <h2 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                  {section.heading || "Featured Deals"}
+                </h2>
+              </div>
+              <Link
+                href="/explore?discounted=true"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
+              >
+                View all deals
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            {dealGames.length > 0 && (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {dealGames.map((game) => (
+                  <GameCard key={game.id} game={game} onAddToCart={addToCart} />
+                ))}
+              </div>
+            )}
+
+            {bundles.length > 0 && (
+              <div className="mt-8">
+                <h3 className="mb-4 flex items-center gap-2 text-base font-bold text-primary">
+                  <Package className="h-4 w-4 text-accent" />
+                  Curated Bundles
+                </h3>
+                <div className="grid gap-5 md:grid-cols-2">
+                  {bundles.slice(0, 4).map((bundle) => (
+                    <div
+                      key={bundle.id}
+                      className="flex flex-col justify-between gap-4 rounded-xl border border-glass-border bg-card p-5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
+                            Save {bundle.savingsPercent}%
+                          </span>
+                          <span className="text-xs text-secondary">
+                            {bundle.games.length} Games Included
+                          </span>
+                        </div>
+                        <h4 className="text-lg font-bold text-primary">
+                          {bundle.title}
+                        </h4>
+                        <p className="line-clamp-1 text-xs text-secondary">
+                          {bundle.games.map((g) => g.title).join(" + ")}
+                        </p>
+                        <div className="flex items-baseline gap-2 pt-1">
+                          <span className="text-lg font-extrabold text-primary">
+                            {formatINR(bundle.bundlePrice)}
+                          </span>
+                          <span className="text-xs text-secondary line-through">
+                            {formatINR(bundle.originalTotal)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!bundle.inStock}
+                        onClick={() =>
+                          addToCart({
+                            id: bundle.id,
+                            bundleId: bundle.id,
+                            title: bundle.title,
+                            price: bundle.bundlePrice,
+                            imageUrl: bundle.imageUrl,
+                            stockCount: bundle.stockCount,
+                          })
+                        }
+                        className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover disabled:opacity-50"
+                      >
+                        <ShoppingCart className="h-4 w-4" />
+                        {bundle.inStock ? "Add Bundle" : "Out of Stock"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        );
+
+      case "spotlight":
+        if (spotlightGames.length === 0) return null;
+        return (
+          <section key="spotlight" aria-label="Featured spotlight">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-accent" />
+                <h2 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                  {section.heading || "Featured Spotlight"}
+                </h2>
+              </div>
+              <Link
+                href="/explore?featured=true"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
+              >
+                Explore all
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {spotlightGames.map((game) => (
+                <GameCard key={game.id} game={game} onAddToCart={addToCart} />
+              ))}
+            </div>
+          </section>
+        );
+
+      case "arrivals":
+        if (newArrivals.length === 0) return null;
+        return (
+          <section key="arrivals" aria-label="New arrivals">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Clock3 className="h-5 w-5 text-accent" />
+                <h2 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                  {section.heading || "New Arrivals"}
+                </h2>
+              </div>
+              <Link
+                href="/explore?sort=newest"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
+              >
+                View newest
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {newArrivals.map((game) => (
+                <GameCard key={game.id} game={game} onAddToCart={addToCart} />
+              ))}
+            </div>
+          </section>
+        );
+
+      case "genres":
+        return (
+          <section key="genres" aria-label="Browse by genre">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                {section.heading || "Browse by Genre"}
+              </h2>
+              <Link
+                href="/explore"
+                className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
+              >
+                Full catalogue
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {genreCounts.map((g) => (
+                <Link
+                  key={g.name}
+                  href={`/explore?category=${encodeURIComponent(g.name)}`}
+                  className="flex items-center justify-between rounded-xl border border-glass-border bg-card px-4 py-3.5 text-sm font-semibold text-primary transition hover:border-accent hover:bg-elevated"
+                >
+                  <span>{g.name}</span>
+                  <span className="rounded-md bg-elevated px-2 py-0.5 text-xs text-secondary">
+                    {g.count}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        );
+
+      case "how_it_works": {
+        const activeHelp = helpTabs[helpTab] || helpTabs.pc;
+        return (
+          <section
+            key="how_it_works"
+            aria-label="How it works and setup guides"
+            className="rounded-2xl border border-glass-border bg-card p-6 sm:p-8"
+          >
+            <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+                  Transparent Workflow
+                </p>
+                <h2 className="mt-1 text-2xl font-bold text-primary">
+                  {section.heading || "How It Works"}
+                </h2>
+              </div>
+
+              <div className="inline-flex rounded-lg border border-glass-border bg-background p-1">
+                <button
+                  type="button"
+                  onClick={() => setHelpTab("pc")}
+                  className={`cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+                    helpTab === "pc"
+                      ? "bg-accent text-white"
+                      : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  PC Setup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHelpTab("console")}
+                  className={`cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
+                    helpTab === "console"
+                      ? "bg-accent text-white"
+                      : "text-secondary hover:text-primary"
+                  }`}
+                >
+                  Console Setup
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  icon: Gamepad2,
+                  title: "1. Select Edition",
+                  body: "Pick your platform or edition and add to cart.",
+                },
+                {
+                  icon: QrCode,
+                  title: "2. Pay via UPI",
+                  body: "Scan or download the UPI QR at checkout.",
+                },
+                {
+                  icon: ShieldCheck,
+                  title: "3. Submit UTR",
+                  body: "Enter your transaction reference in My Orders.",
+                },
+                {
+                  icon: CheckCircle2,
+                  title: "4. Verified Delivery",
+                  body: "Reveal your verified setup details in My Orders.",
+                },
+              ].map((step) => {
+                const Icon = step.icon;
+                return (
+                  <div
+                    key={step.title}
+                    className="rounded-xl border border-glass-border bg-background p-4"
+                  >
+                    <Icon className="mb-3 h-5 w-5 text-accent" />
+                    <h3 className="text-sm font-bold text-primary">
+                      {step.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-secondary">
+                      {step.body}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {activeHelp && (
+              <div className="mt-6 rounded-xl border border-glass-border bg-background p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-primary">
+                    {activeHelp.title}
+                  </h3>
+                  {activeHelp.tutorialUrl && (
+                    <a
+                      href={activeHelp.tutorialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                    >
+                      Watch setup guide
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                </div>
+                <ol className="grid gap-2 text-xs leading-5 text-secondary sm:grid-cols-2">
+                  {(activeHelp.steps || []).map((st, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="font-bold text-accent">{i + 1}.</span>
+                      <span>{st}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </section>
+        );
+      }
+
+      default:
+        return null;
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      {gamesError ? (
+        <div className="rounded-2xl border border-glass-border bg-card py-16 text-center px-4">
+          <p className="text-base text-secondary">
+            Unable to load catalogue right now. Please check your connection.
+          </p>
           <button
             type="button"
-            aria-label="Scroll to top"
-            onClick={() => {
-              window.scrollTo({
-                top: 0,
-                behavior: "smooth",
-              });
-            }}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-glass-border bg-card/90 text-accent shadow-md backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:bg-accent/20 hover:shadow-lg"
+            onClick={() => window.location.reload()}
+            className="mt-4 cursor-pointer rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M5 10l7-7m0 0l7 7m-7-7v18"
-              />
-            </svg>
+            Retry
           </button>
         </div>
-      </div>
-    </div>
+      ) : (
+        <div className="space-y-14">
+          {sections.map((section) => renderSection(section))}
+        </div>
+      )}
+    </main>
   );
 }

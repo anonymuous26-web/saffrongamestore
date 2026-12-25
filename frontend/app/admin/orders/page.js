@@ -10,6 +10,8 @@ import {
   Clock3,
   AlertCircle,
   ExternalLink,
+  Search,
+  KeyRound,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -63,9 +65,25 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [searchQ, setSearchQ] = useState("");
+  const [debouncedSearchQ, setDebouncedSearchQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("pending");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [fulfillmentDrafts, setFulfillmentDrafts] = useState({});
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchQ(searchQ.trim());
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQ]);
 
   const loadSubmissions = useCallback(
-    async ({ silent = false } = {}) => {
+    async ({ silent = false, cursor = "" } = {}) => {
       if (!firebaseUser) {
         setOrders([]);
         setLoading(false);
@@ -73,7 +91,9 @@ export default function AdminOrdersPage() {
         return;
       }
 
-      if (silent) {
+      if (cursor) {
+        setLoadingMore(true);
+      } else if (silent) {
         setRefreshing(true);
       } else {
         setLoading(true);
@@ -83,8 +103,20 @@ export default function AdminOrdersPage() {
 
       try {
         const token = await firebaseUser.getIdToken();
+        const params = new URLSearchParams();
+        if (statusFilter) params.set("status", statusFilter);
+        if (debouncedSearchQ) params.set("q", debouncedSearchQ);
+        if (fromDate) params.set("from", fromDate);
+        if (toDate) params.set("to", toDate);
+        if (cursor) params.set("cursor", cursor);
+        params.set("limit", "25");
 
-        const response = await fetch(apiUrl("/api/admin/payment-submissions"), {
+        const endpoint =
+          statusFilter === "pending" && !debouncedSearchQ && !fromDate && !toDate && !cursor
+            ? "/api/admin/payment-submissions"
+            : `/api/admin/orders?${params.toString()}`;
+
+        const response = await fetch(apiUrl(endpoint), {
           method: "GET",
           headers: {
             Authorization: `Bearer ${token}`,
@@ -99,13 +131,16 @@ export default function AdminOrdersPage() {
             data.error ||
               (response.status === 403
                 ? "Your account is not authorized to access payment moderation."
-                : "Could not load payment submissions.")
+                : "Could not load orders.")
           );
         }
 
-        setOrders(Array.isArray(data.orders) ? data.orders : []);
+        const incoming = Array.isArray(data.orders) ? data.orders : [];
+        setOrders((prev) => (cursor ? [...prev, ...incoming] : incoming));
+        setNextCursor(data.nextCursor || null);
+        setHasMore(Boolean(data.hasMore));
       } catch (err) {
-        console.error("Failed to load admin payment submissions:", err);
+        console.error("Failed to load admin orders:", err);
         setError(
           err instanceof Error
             ? err.message
@@ -114,9 +149,10 @@ export default function AdminOrdersPage() {
       } finally {
         setLoading(false);
         setRefreshing(false);
+        setLoadingMore(false);
       }
     },
-    [firebaseUser]
+    [firebaseUser, statusFilter, debouncedSearchQ, fromDate, toDate]
   );
 
   useEffect(() => {
@@ -165,21 +201,30 @@ export default function AdminOrdersPage() {
 
     try {
       const token = await firebaseUser.getIdToken();
+      const draft = fulfillmentDrafts[order.id] || {};
+      const useSubmissionEndpoint =
+        order.paymentStatus === "awaiting_verification" ||
+        order.paymentSubmission?.status === "submitted";
 
-      const response = await fetch(
-        apiUrl(`/api/admin/payment-submissions/${encodeURIComponent(order.id)}`),
-        {
-          method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            decision,
-            note,
-          }),
-        }
-      );
+      const targetUrl = useSubmissionEndpoint
+        ? `/api/admin/payment-submissions/${encodeURIComponent(order.id)}`
+        : `/api/admin/orders/${encodeURIComponent(order.id)}`;
+
+      const response = await fetch(apiUrl(targetUrl), {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          decision,
+          note,
+          ...(decision === "approve" &&
+          (draft.accessCode || draft.instructions || draft.notes)
+            ? { fulfillment: draft }
+            : {}),
+        }),
+      });
 
       const data = await response.json().catch(() => ({}));
 
@@ -266,7 +311,12 @@ export default function AdminOrdersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <ExportOrdersButton label="Export Excel (.xlsx)" />
+          <ExportOrdersButton
+            status={statusFilter}
+            from={fromDate}
+            to={toDate}
+            label="Export Excel (.xlsx)"
+          />
           <button
             type="button"
             onClick={() => loadSubmissions({ silent: true })}
@@ -286,6 +336,46 @@ export default function AdminOrdersPage() {
         <strong>Verification rule:</strong> A UTR or screenshot alone does not
         prove payment. Check the transaction in the merchant's actual UPI
         records, confirm the amount received, and only then approve.
+      </div>
+
+      {/* Search & Filters */}
+      <div className="mb-6 grid gap-3 rounded-xl border border-glass-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" />
+          <input
+            type="search"
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Search Ref ID, email, or UTR..."
+            className="w-full rounded-lg border border-glass-border bg-background py-2 pl-9 pr-3 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+        >
+          <option value="pending">Awaiting Verification</option>
+          <option value="all">All Orders</option>
+          <option value="verified">Verified</option>
+          <option value="rejected">Rejected</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="unpaid">Unpaid</option>
+        </select>
+        <input
+          type="date"
+          value={fromDate}
+          onChange={(e) => setFromDate(e.target.value)}
+          aria-label="From date"
+          className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+        />
+        <input
+          type="date"
+          value={toDate}
+          onChange={(e) => setToDate(e.target.value)}
+          aria-label="To date"
+          className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+        />
       </div>
 
       {error && (
@@ -414,30 +504,99 @@ export default function AdminOrdersPage() {
                   </a>
                 )}
 
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    disabled={isBusy || Boolean(busyId)}
-                    onClick={() => handleDecision(order, "approve")}
-                    className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 font-semibold text-white transition hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    {isBusy ? "Saving…" : "Verify payment"}
-                  </button>
+                {Array.isArray(order.items) && order.items.length > 0 && (
+                  <div className="mt-4 rounded-lg border border-glass-border/50 bg-background/50 p-3 text-xs text-secondary">
+                    <strong className="text-primary">Items:</strong>{" "}
+                    {order.items
+                      .map(
+                        (it) =>
+                          `${it.title || "Game"}${it.variantLabel ? ` (${it.variantLabel})` : ""} × ${it.quantity || 1}`
+                      )
+                      .join(", ")}
+                  </div>
+                )}
 
-                  <button
-                    type="button"
-                    disabled={isBusy || Boolean(busyId)}
-                    onClick={() => handleDecision(order, "reject")}
-                    className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <XCircle className="h-4 w-4" aria-hidden="true" />
-                    Reject submission
-                  </button>
-                </div>
+                {order.paymentStatus !== "verified" &&
+                  order.status !== "Verified" && (
+                    <details className="mt-4 rounded-lg border border-glass-border/60 bg-background/40 p-3 text-xs">
+                      <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-accent">
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Attach Delivery Code / Instructions (Optional, sent on Verify)
+                      </summary>
+                      <div className="mt-3 space-y-2">
+                        <input
+                          value={fulfillmentDrafts[order.id]?.accessCode || ""}
+                          onChange={(e) =>
+                            setFulfillmentDrafts((prev) => ({
+                              ...prev,
+                              [order.id]: {
+                                ...(prev[order.id] || {}),
+                                accessCode: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Activation code / account ID"
+                          className="w-full rounded-lg border border-glass-border bg-card px-3 py-1.5 text-primary"
+                        />
+                        <textarea
+                          rows={2}
+                          value={fulfillmentDrafts[order.id]?.instructions || ""}
+                          onChange={(e) =>
+                            setFulfillmentDrafts((prev) => ({
+                              ...prev,
+                              [order.id]: {
+                                ...(prev[order.id] || {}),
+                                instructions: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Setup instructions for the customer..."
+                          className="w-full rounded-lg border border-glass-border bg-card p-2 text-primary"
+                        />
+                      </div>
+                    </details>
+                  )}
+
+                {order.paymentStatus !== "verified" &&
+                  order.status !== "Verified" && (
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        disabled={isBusy || Boolean(busyId)}
+                        onClick={() => handleDecision(order, "approve")}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 font-semibold text-white transition hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        {isBusy ? "Saving…" : "Verify payment"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy || Boolean(busyId)}
+                        onClick={() => handleDecision(order, "reject")}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <XCircle className="h-4 w-4" aria-hidden="true" />
+                        Reject submission
+                      </button>
+                    </div>
+                  )}
               </article>
             );
           })}
+
+          {hasMore && nextCursor && (
+            <div className="pt-4 text-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => loadSubmissions({ cursor: nextCursor })}
+                className="cursor-pointer rounded-lg border border-glass-border bg-card px-5 py-2.5 text-sm font-semibold text-primary transition hover:border-accent disabled:opacity-50"
+              >
+                {loadingMore ? "Loading..." : "Load More Orders"}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </main>

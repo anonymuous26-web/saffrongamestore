@@ -1,0 +1,100 @@
+name: Verify, Health Check & Auto-Rollback
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Run backend integration tests
+        env:
+          NODE_ENV: test
+          FIREBASE_SERVICE_ACCOUNT_KEY: '{"project_id":"test-project","client_email":"test@test-project.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\nMzEfYyjiWA4R4/M2bS1+fWIcPm15A3/q1Y7a4Y0yQ1y4n1x9c7S1f6Q1x9c7S1f6\nQ1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9\nc7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1\nf6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1\nx9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6AgMBAAECggEAHQ==\n-----END PRIVATE KEY-----\n"}'
+        run: npm --prefix backend test
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Build frontend production bundle
+        env:
+          NEXT_PUBLIC_API_URL: ${{ vars.BACKEND_HEALTH_URL || 'http://localhost:5000' }}
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY || 'build-placeholder' }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || 'placeholder.firebaseapp.com' }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'placeholder' }}
+        run: npm --prefix frontend run build
+
+  health_check_and_rollback:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')
+    needs: verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Verify live deployment health (or auto-rollback)
+        id: probe
+        continue-on-error: true
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_HEALTH_URL }}
+          FRONTEND_URL: ${{ vars.FRONTEND_URL }}
+        run: |
+          if [ -z "$BACKEND_URL" ] && [ -z "$FRONTEND_URL" ]; then
+            echo "No BACKEND_HEALTH_URL or FRONTEND_URL configured; skipping live probe."
+            exit 0
+          fi
+
+          # Wait briefly for Render/Vercel deployment rollout
+          sleep 45
+
+          check_url() {
+            local url="$1"
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$url" || echo "000")
+              echo "Attempt $attempt for $url -> HTTP $code"
+              if [ "$code" = "200" ]; then
+                return 0
+              fi
+              sleep 15
+            done
+            return 1
+          }
+
+          if [ -n "$BACKEND_URL" ]; then
+            check_url "${BACKEND_URL%/}/api/health"
+          fi
+
+          if [ -n "$FRONTEND_URL" ]; then
+            check_url "${FRONTEND_URL%/}"
+          fi
+
+      - name: Auto-rollback bad commit if health check failed
+        if: steps.probe.outcome == 'failure'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git revert --no-edit HEAD
+          git commit --amend -m "Auto-rollback: revert failing commit [skip ci]"
+          git push origin main

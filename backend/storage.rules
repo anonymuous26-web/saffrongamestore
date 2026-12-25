@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Private by default: all storage bucket access must go through
+    // authenticated server-side Admin SDK routes.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -14,6 +14,9 @@ import {
   PackageCheck,
   CircleDollarSign,
   Trash2,
+  KeyRound,
+  HelpCircle,
+  Copy,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -209,6 +212,12 @@ export default function OrdersPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  const [fulfillmentMap, setFulfillmentMap] = useState({});
+  const [fulfillmentBusyId, setFulfillmentBusyId] = useState("");
+  const [copiedKeyId, setCopiedKeyId] = useState("");
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // Prevent a previous request from overwriting a newer request.
   const requestSequence = useRef(0);
@@ -318,6 +327,8 @@ export default function OrdersPage() {
         }
 
         setOrders(safeOrders);
+        setNextCursor(data.nextCursor || null);
+        setHasMore(Boolean(data.hasMore));
         setError("");
       } catch (err) {
         if (
@@ -392,6 +403,9 @@ export default function OrdersPage() {
   const handleDeleteOrder = async (orderId) => {
     if (!firebaseUser || !orderId || deletingId) return;
 
+    const previousOrders = orders;
+    setOrders((prev) => prev.filter((item) => item.id !== orderId));
+    setConfirmDeleteId("");
     setDeletingId(orderId);
     setError("");
 
@@ -411,13 +425,36 @@ export default function OrdersPage() {
       if (!response.ok) {
         throw new Error(data.error || "Could not delete this order.");
       }
-
-      setOrders((prev) => prev.filter((item) => item.id !== orderId));
-      setConfirmDeleteId("");
     } catch (err) {
+      setOrders(previousOrders);
       setError(getErrorMessage(err));
     } finally {
       setDeletingId("");
+    }
+  };
+
+  const handleRevealFulfillment = async (orderId) => {
+    if (!firebaseUser || !orderId || fulfillmentBusyId) return;
+    setFulfillmentBusyId(orderId);
+    setError("");
+    try {
+      const token = await firebaseUser.getIdToken();
+      const response = await fetch(
+        apiUrl(`/api/orders/${encodeURIComponent(orderId)}/fulfillment`),
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "Could not load delivery details.");
+      }
+      setFulfillmentMap((prev) => ({
+        ...prev,
+        [orderId]: data.fulfillment || { empty: true },
+      }));
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setFulfillmentBusyId("");
     }
   };
 
@@ -658,9 +695,153 @@ export default function OrdersPage() {
                   order={order}
                   onSubmitted={() => loadOrders({ silent: true })}
                 />
+
+                {/* Verified Delivery / Fulfillment Reveal */}
+                {getPaymentState(order) === "verified" && (
+                  <div className="mt-4 rounded-xl border border-glass-border bg-background p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 text-xs font-semibold text-success">
+                        <KeyRound className="h-4 w-4" />
+                        Delivery &amp; Setup Details
+                      </span>
+                      {!fulfillmentMap[order.id] && (
+                        <button
+                          type="button"
+                          onClick={() => handleRevealFulfillment(order.id)}
+                          disabled={fulfillmentBusyId === order.id}
+                          className="cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-50"
+                        >
+                          {fulfillmentBusyId === order.id
+                            ? "Loading..."
+                            : "Reveal Delivery Details"}
+                        </button>
+                      )}
+                    </div>
+
+                    {fulfillmentMap[order.id] && (
+                      <div className="mt-3 space-y-2 border-t border-glass-border pt-3 text-xs">
+                        {fulfillmentMap[order.id].empty ? (
+                          <p className="text-secondary">
+                            Your payment is verified. Delivery instructions will
+                            appear here once attached by the store, or check
+                            WhatsApp/Support.
+                          </p>
+                        ) : (
+                          <>
+                            {fulfillmentMap[order.id].accessCode && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-glass-border bg-card p-2.5">
+                                <code className="break-all font-mono text-sm font-bold text-accent">
+                                  {fulfillmentMap[order.id].accessCode}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(
+                                      fulfillmentMap[order.id].accessCode
+                                    );
+                                    setCopiedKeyId(order.id);
+                                    setTimeout(() => setCopiedKeyId(""), 2000);
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-glass-border px-2 py-1 text-xs text-primary hover:border-accent"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                  {copiedKeyId === order.id ? "Copied" : "Copy"}
+                                </button>
+                              </div>
+                            )}
+                            {fulfillmentMap[order.id].instructions && (
+                              <p className="whitespace-pre-line leading-5 text-primary">
+                                {fulfillmentMap[order.id].instructions}
+                              </p>
+                            )}
+                            {fulfillmentMap[order.id].notes && (
+                              <p className="text-secondary">
+                                Note: {fulfillmentMap[order.id].notes}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Order Timeline */}
+                {Array.isArray(order.timeline) && order.timeline.length > 0 && (
+                  <div className="mt-4 border-t border-glass-border/60 pt-3">
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                      Order Timeline
+                    </p>
+                    <ol className="space-y-1.5 text-xs">
+                      {order.timeline.map((ev, idx) => (
+                        <li
+                          key={idx}
+                          className="flex flex-wrap items-center justify-between gap-2 text-secondary"
+                        >
+                          <span>
+                            <strong className="text-primary">{ev.status}</strong>
+                            {ev.note ? ` — ${ev.note}` : ""}
+                          </span>
+                          <span className="tabular-nums">
+                            {ev.at
+                              ? new Date(ev.at).toLocaleString("en-IN", {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                })
+                              : ""}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                <div className="mt-4 flex justify-end border-t border-glass-border/40 pt-3">
+                  <Link
+                    href={`/support?orderId=${encodeURIComponent(order.id)}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-secondary transition hover:text-accent"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    Need help with this order?
+                  </Link>
+                </div>
               </div>
             </article>
           ))}
+
+          {hasMore && nextCursor && (
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={async () => {
+                  if (!firebaseUser || loadingMore) return;
+                  setLoadingMore(true);
+                  try {
+                    const token = await firebaseUser.getIdToken();
+                    const res = await fetch(
+                      `${ORDERS_ENDPOINT}?limit=20&cursor=${encodeURIComponent(nextCursor)}`,
+                      { headers: { Authorization: `Bearer ${token}` } }
+                    );
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && Array.isArray(data.orders)) {
+                      const normalized = data.orders
+                        .map(normalizeOrder)
+                        .filter(Boolean);
+                      setOrders((prev) => [...prev, ...normalized]);
+                      setNextCursor(data.nextCursor || null);
+                      setHasMore(Boolean(data.hasMore));
+                    }
+                  } finally {
+                    setLoadingMore(false);
+                  }
+                }}
+                className="cursor-pointer rounded-lg border border-glass-border bg-card px-5 py-2.5 text-sm font-semibold text-primary transition hover:border-accent disabled:opacity-50"
+              >
+                {loadingMore ? "Loading..." : "Load More Orders"}
+              </button>
+            </div>
+          )}
         </section>
       )}
 

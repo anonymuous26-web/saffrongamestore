@@ -56,11 +56,13 @@ router.post("/", async (req, res) => {
     }
 
     const timestamp = Math.floor(Date.now() / 1000);
-    const publicId = `nexus-games/${randomUUID()}`;
+    const isPrivate = body.private === true;
+    const publicId = `${isPrivate ? "nexus-private" : "nexus-games"}/${randomUUID()}`;
 
     const paramsToSign = {
       timestamp,
       public_id: publicId,
+      ...(isPrivate ? { type: "authenticated" } : {}),
     };
 
     const signature = cloudinary.utils.api_sign_request(

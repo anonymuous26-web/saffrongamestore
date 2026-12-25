@@ -19,6 +19,9 @@ import {
   X,
   ChevronRight,
   PanelLeftClose,
+  Megaphone,
+  Package,
+  HelpCircle,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl } from "@/lib/api";
@@ -30,24 +33,39 @@ const NAVIGATION = [
     icon: LayoutDashboard,
   },
   {
-    label: "Games",
-    href: "/admin/games",
-    icon: Gamepad2,
-  },
-  {
     label: "Orders",
     href: "/admin/orders",
     icon: ClipboardCheck,
   },
   {
-    label: "Payment Verification",
-    href: "/admin/orders",
-    icon: ShieldCheck,
+    label: "Games",
+    href: "/admin/games",
+    icon: Gamepad2,
   },
   {
-    label: "Marquee",
-    href: "/admin/marquee",
+    label: "Master Coupons",
+    href: "/admin/coupons",
     icon: TicketPercent,
+  },
+  {
+    label: "Campaigns & CMS",
+    href: "/admin/campaigns",
+    icon: Megaphone,
+  },
+  {
+    label: "Bundles",
+    href: "/admin/bundles",
+    icon: Package,
+  },
+  {
+    label: "Support & Reviews",
+    href: "/admin/support",
+    icon: HelpCircle,
+  },
+  {
+    label: "Legacy Marquee",
+    href: "/admin/marquee",
+    icon: ShieldCheck,
   },
 ];
 
@@ -55,11 +73,21 @@ function getActiveNavigation(pathname) {
   if (pathname.startsWith("/admin/games")) {
     return { label: "Games", href: "/admin/games" };
   }
-
-  if (pathname.startsWith("/admin/marquee")) {
-    return { label: "Marquee", href: "/admin/marquee" };
+  if (pathname.startsWith("/admin/coupons")) {
+    return { label: "Master Coupons", href: "/admin/coupons" };
   }
-
+  if (pathname.startsWith("/admin/campaigns")) {
+    return { label: "Campaigns & CMS", href: "/admin/campaigns" };
+  }
+  if (pathname.startsWith("/admin/bundles")) {
+    return { label: "Bundles", href: "/admin/bundles" };
+  }
+  if (pathname.startsWith("/admin/support")) {
+    return { label: "Support & Reviews", href: "/admin/support" };
+  }
+  if (pathname.startsWith("/admin/marquee")) {
+    return { label: "Legacy Marquee", href: "/admin/marquee" };
+  }
   if (pathname.startsWith("/admin/orders")) {
     return { label: "Orders & Payment Verification", href: "/admin/orders" };
   }

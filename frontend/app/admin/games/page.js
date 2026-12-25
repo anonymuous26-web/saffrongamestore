@@ -30,6 +30,9 @@ export default function AdminGames() {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editGame, setEditGame] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkDraft, setBulkDraft] = useState({});
+  const [bulkSaving, setBulkSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [pageError, setPageError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
@@ -246,15 +249,148 @@ export default function AdminGames() {
             </p>
           </div>
 
-          <button
-            onClick={handleAddGame}
-            type="button"
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-cyan-300/10 px-5 py-3 font-semibold text-cyan-200 transition hover:bg-cyan-300/20"
-          >
-            <Plus className="h-4 w-4" />
-            Add New Game
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => {
+                const init = {};
+                games.forEach((g) => {
+                  init[g.id] = {
+                    price: g.price ?? "",
+                    stockCount: g.stockCount ?? "",
+                  };
+                });
+                setBulkDraft(init);
+                setBulkOpen((v) => !v);
+              }}
+              type="button"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-glass-border bg-card px-4 py-3 text-sm font-semibold text-primary transition hover:border-accent"
+            >
+              {bulkOpen ? "Close Bulk Edit" : "Bulk Price & Stock"}
+            </button>
+
+            <button
+              onClick={handleAddGame}
+              type="button"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 font-semibold text-white transition hover:bg-accent-hover"
+            >
+              <Plus className="h-4 w-4" />
+              Add New Game
+            </button>
+          </div>
         </header>
+
+        {bulkOpen && (
+          <section className="mb-6 rounded-2xl border border-glass-border bg-card p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-primary">
+                  Bulk Price &amp; Stock Editor
+                </h2>
+                <p className="text-xs text-secondary">
+                  Edit prices or stock counts across multiple games, then save
+                  in one batch.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={bulkSaving}
+                onClick={async () => {
+                  if (!firebaseUser) return;
+                  const changed = games
+                    .filter((g) => {
+                      const d = bulkDraft[g.id];
+                      return (
+                        d &&
+                        (Number(d.price) !== Number(g.price) ||
+                          Number(d.stockCount) !== Number(g.stockCount))
+                      );
+                    })
+                    .map((g) => ({
+                      id: g.id,
+                      price: Number(bulkDraft[g.id].price),
+                      stockCount: Number(bulkDraft[g.id].stockCount),
+                    }));
+                  if (changed.length === 0) {
+                    setBulkOpen(false);
+                    return;
+                  }
+                  if (
+                    !window.confirm(
+                      `Apply price/stock updates to ${changed.length} game(s)?`
+                    )
+                  ) {
+                    return;
+                  }
+                  setBulkSaving(true);
+                  try {
+                    const token = await firebaseUser.getIdToken();
+                    const res = await fetch(apiUrl("/api/admin/games/bulk"), {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                      },
+                      body: JSON.stringify({ items: changed }),
+                    });
+                    if (res.ok) {
+                      setBulkOpen(false);
+                      setReloadKey((k) => k + 1);
+                    }
+                  } finally {
+                    setBulkSaving(false);
+                  }
+                }}
+                className="cursor-pointer rounded-lg bg-accent px-4 py-2 text-xs font-bold text-white hover:bg-accent-hover disabled:opacity-50"
+              >
+                {bulkSaving ? "Saving..." : "Confirm & Save Bulk Changes"}
+              </button>
+            </div>
+            <div className="max-h-72 space-y-2 overflow-y-auto text-xs">
+              {games.map((g) => (
+                <div
+                  key={g.id}
+                  className="grid grid-cols-12 items-center gap-2 rounded-lg border border-glass-border bg-background px-3 py-2"
+                >
+                  <span className="col-span-6 truncate font-medium text-primary">
+                    {g.title}
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={bulkDraft[g.id]?.price ?? ""}
+                    onChange={(e) =>
+                      setBulkDraft((prev) => ({
+                        ...prev,
+                        [g.id]: {
+                          ...(prev[g.id] || {}),
+                          price: e.target.value,
+                        },
+                      }))
+                    }
+                    aria-label={`Price for ${g.title}`}
+                    className="col-span-3 rounded border border-glass-border bg-card px-2 py-1 text-primary"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={bulkDraft[g.id]?.stockCount ?? ""}
+                    onChange={(e) =>
+                      setBulkDraft((prev) => ({
+                        ...prev,
+                        [g.id]: {
+                          ...(prev[g.id] || {}),
+                          stockCount: e.target.value,
+                        },
+                      }))
+                    }
+                    aria-label={`Stock for ${g.title}`}
+                    className="col-span-3 rounded border border-glass-border bg-card px-2 py-1 text-primary"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {pageError && (
           <div

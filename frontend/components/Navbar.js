@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -6,9 +5,11 @@ import {
   useEffect,
   useCallback,
   useRef,
+  useMemo,
 } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import {
   Gamepad2,
   Search,
@@ -20,728 +21,404 @@ import {
   ChevronDown,
   Sun,
   Moon,
-  Zap,
-  Home,
-  Compass,
   ShieldCheck,
-  Command,
   ShoppingBag,
   ClipboardList,
-  Sparkles,
-  ArrowRight,
+  HelpCircle,
   LoaderCircle,
 } from "lucide-react";
 
+import { db } from "@/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
+import { matchesGameSearch } from "@/lib/searchMatch";
 
-const OPEN_CART_KEY = "openCartOnHome";
 const THEME_KEY = "nexus-theme";
 
-const NAV_LINKS = [
-  { label: "Home", href: "/", icon: Home },
-  { label: "Explore", href: "/explore", icon: Compass },
-  {
-    label: "Wishlist",
-    href: "/wishlist",
-    icon: Heart,
-    authRequired: true,
-  },
-  {
-    label: "My Orders",
-    href: "/orders",
-    icon: ClipboardList,
-    authRequired: true,
-  },
+const PLATFORM_LINKS = [
+  { label: "Explore", href: "/explore" },
+  { label: "PC", href: "/explore?platform=PC" },
+  { label: "PlayStation", href: "/explore?platform=PlayStation" },
+  { label: "Xbox", href: "/explore?platform=Xbox" },
+  { label: "Subscriptions", href: "/explore?platform=Subscriptions" },
 ];
+
+const formatINR = (val) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(Number(val) || 0);
 
 function getInitialTheme() {
   if (typeof window === "undefined") return "dark";
-
   try {
-    return localStorage.getItem(THEME_KEY) === "light"
-      ? "light"
-      : "dark";
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
   } catch {
     return "dark";
   }
 }
 
-function isActivePath(pathname, href) {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
 export default function Navbar() {
-  const { currentUser, loginWithGoogle, logout, loading } = useAuth();
-  const { setIsCartOpen } = useCart();
+  const { currentUser, isAdmin, loginWithGoogle, logout, loading } = useAuth();
+  const { totalItems } = useCart();
 
   const router = useRouter();
   const pathname = usePathname();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [theme, setTheme] = useState("dark");
-  const [scrolled, setScrolled] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
-  const searchInputRef = useRef(null);
-  const searchTriggerRef = useRef(null);
-  const profileRef = useRef(null);
-  const mobileMenuRef = useRef(null);
-  const mobileMenuButtonRef = useRef(null);
+  // Debounced search & suggestions
+  const [searchText, setSearchText] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [catalogCache, setCatalogCache] = useState([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
 
-  // --------------------------------------------------
-  // THEME
-  // --------------------------------------------------
+  const searchBoxRef = useRef(null);
+  const profileRef = useRef(null);
 
   useEffect(() => {
     const initialTheme = getInitialTheme();
-
     setTheme(initialTheme);
-    document.documentElement.classList.toggle(
-      "light",
-      initialTheme === "light"
-    );
+    document.documentElement.classList.toggle("light", initialTheme === "light");
     document.documentElement.dataset.theme = initialTheme;
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme((previousTheme) => {
-      const nextTheme =
-        previousTheme === "dark" ? "light" : "dark";
-
-      document.documentElement.classList.toggle(
-        "light",
-        nextTheme === "light"
-      );
-      document.documentElement.dataset.theme = nextTheme;
-
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      document.documentElement.classList.toggle("light", next === "light");
+      document.documentElement.dataset.theme = next;
       try {
-        localStorage.setItem(THEME_KEY, nextTheme);
-      } catch {
-        // The theme still works for the current page.
-      }
-
-      return nextTheme;
+        localStorage.setItem(THEME_KEY, next);
+      } catch {}
+      return next;
     });
   }, []);
 
-  // --------------------------------------------------
-  // SCROLL EFFECT
-  // --------------------------------------------------
-
   useEffect(() => {
-    let ticking = false;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchText.trim().toLowerCase());
+      setActiveIndex(-1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
-    const handleScroll = () => {
-      if (ticking) return;
-
-      ticking = true;
-
-      window.requestAnimationFrame(() => {
-        setScrolled(window.scrollY > 12);
-        ticking = false;
-      });
-    };
-
-    handleScroll();
-
-    window.addEventListener("scroll", handleScroll, {
-      passive: true,
-    });
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  }, []);
-
-  // --------------------------------------------------
-  // RESTORE CART WHEN RETURNING HOME
-  // --------------------------------------------------
-
-  useEffect(() => {
-    if (pathname !== "/") return;
-
+  // Lazy load catalog for search suggestions on first focus
+  const ensureCatalogLoaded = useCallback(async () => {
+    if (catalogCache.length > 0) return;
     try {
-      if (sessionStorage.getItem(OPEN_CART_KEY) === "true") {
-        sessionStorage.removeItem(OPEN_CART_KEY);
-        setIsCartOpen(true);
-      }
-    } catch {
-      // Ignore unavailable session storage.
-    }
-  }, [pathname, setIsCartOpen]);
+      const q = query(
+        collection(db, "games"),
+        orderBy("createdAt", "desc"),
+        limit(80)
+      );
+      const snap = await getDocs(q);
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((g) => g.draft !== true && g.hidden !== true);
+      setCatalogCache(list);
+    } catch {}
+  }, [catalogCache.length]);
 
-  // --------------------------------------------------
-  // CLOSE MENUS WHEN ROUTE CHANGES
-  // --------------------------------------------------
+  const suggestions = useMemo(() => {
+    if (!debouncedQuery || debouncedQuery.length < 1) return [];
+    return catalogCache
+      .filter((g) => matchesGameSearch(g, debouncedQuery))
+      .slice(0, 6);
+  }, [catalogCache, debouncedQuery]);
+
+  useEffect(() => {
+    function handleOutside(e) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setSuggestionsOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target)) {
+        setProfileOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
     setProfileOpen(false);
-    setSearchOpen(false);
+    setSuggestionsOpen(false);
   }, [pathname]);
 
-  // --------------------------------------------------
-  // SEARCH DIALOG
-  // --------------------------------------------------
-
-  const openSearch = useCallback(() => {
-    setMobileMenuOpen(false);
-    setProfileOpen(false);
-    setSearchOpen(true);
-  }, []);
-
-  const closeSearch = useCallback(() => {
-    setSearchOpen(false);
-  }, []);
-
-  useEffect(() => {
-    if (!searchOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const frame = window.requestAnimationFrame(() => {
-      searchInputRef.current?.focus();
-    });
-
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        setSearchOpen(false);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [searchOpen]);
-
-  const handleSearch = useCallback(
-    (event) => {
-      event.preventDefault();
-
-      const query = searchQuery.trim();
-
-      if (!query) {
-        searchInputRef.current?.focus();
-        return;
-      }
-
-      setSearchOpen(false);
-      setMobileMenuOpen(false);
-      router.push(`/explore?search=${encodeURIComponent(query)}`);
-    },
-    [router, searchQuery]
-  );
-
-  // Keyboard shortcut: Ctrl/Cmd + K
-  useEffect(() => {
-    const handleGlobalShortcut = (event) => {
-      const target = event.target;
-      const isTyping =
-        target instanceof HTMLElement &&
-        (target.isContentEditable ||
-          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === "k"
-      ) {
-        event.preventDefault();
-        openSearch();
-      }
-
-      if (event.key === "Escape") {
-        setMobileMenuOpen(false);
-        setProfileOpen(false);
-      }
-
-      if (
-        event.key === "/" &&
-        !isTyping &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey
-      ) {
-        event.preventDefault();
-        openSearch();
-      }
-    };
-
-    window.addEventListener("keydown", handleGlobalShortcut);
-
-    return () => {
-      window.removeEventListener("keydown", handleGlobalShortcut);
-    };
-  }, [openSearch]);
-
-  // Return focus to the search trigger after closing.
-  const previousSearchOpen = useRef(false);
-
-  useEffect(() => {
-    if (previousSearchOpen.current && !searchOpen) {
-      searchTriggerRef.current?.focus();
+  function handleSearchSubmit(e) {
+    e.preventDefault();
+    if (activeIndex >= 0 && suggestions[activeIndex]) {
+      setSuggestionsOpen(false);
+      router.push(`/games/${encodeURIComponent(suggestions[activeIndex].id)}`);
+      return;
     }
-
-    previousSearchOpen.current = searchOpen;
-  }, [searchOpen]);
-
-  // --------------------------------------------------
-  // PROFILE MENU
-  // --------------------------------------------------
-
-  useEffect(() => {
-    if (!profileOpen) return;
-
-    const handleOutsideClick = (event) => {
-      if (!profileRef.current?.contains(event.target)) {
-        setProfileOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("touchstart", handleOutsideClick);
-
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("touchstart", handleOutsideClick);
-    };
-  }, [profileOpen]);
-
-  // --------------------------------------------------
-  // MOBILE MENU
-  // --------------------------------------------------
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-
-    const handleOutsideClick = (event) => {
-      if (
-        !mobileMenuRef.current?.contains(event.target) &&
-        !mobileMenuButtonRef.current?.contains(event.target)
-      ) {
-        setMobileMenuOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("touchstart", handleOutsideClick);
-
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("touchstart", handleOutsideClick);
-    };
-  }, [mobileMenuOpen]);
-
-  // --------------------------------------------------
-  // CART
-  // --------------------------------------------------
-
-  const handleCartClick = useCallback(() => {
+    const q = searchText.trim();
+    setSuggestionsOpen(false);
     setMobileMenuOpen(false);
-    setProfileOpen(false);
-    setIsCartOpen(true);
-  }, [setIsCartOpen]);
+    router.push(q ? `/explore?search=${encodeURIComponent(q)}` : "/explore");
+  }
 
-  // --------------------------------------------------
-  // AUTHENTICATION
-  // --------------------------------------------------
+  function handleSearchKeyDown(e) {
+    if (!suggestionsOpen || suggestions.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (e.key === "Escape") {
+      setSuggestionsOpen(false);
+    }
+  }
 
-  const handleLogin = useCallback(async () => {
+  async function handleLogin() {
     if (authBusy || loading) return;
-
     setAuthBusy(true);
-
     try {
       await loginWithGoogle();
-      setMobileMenuOpen(false);
-    } catch (error) {
-      console.error("Google sign-in failed:", error);
+    } catch (err) {
+      console.error("Sign in failed:", err);
     } finally {
       setAuthBusy(false);
     }
-  }, [authBusy, loading, loginWithGoogle]);
+  }
 
-  const handleLogout = useCallback(async () => {
+  async function handleLogout() {
     setProfileOpen(false);
     setMobileMenuOpen(false);
+    await logout?.();
+  }
 
-    try {
-      await logout();
-    } catch (error) {
-      console.error("Sign-out failed:", error);
-    }
-  }, [logout]);
-
-  // --------------------------------------------------
-  // NAVIGATION HELPERS
-  // --------------------------------------------------
-
-  const navLinkClass = (href) => {
-    const active = isActivePath(pathname, href);
-
-    return [
-      "group relative inline-flex items-center gap-2 rounded-xl",
-      "px-3 py-2.5 text-sm font-semibold transition-all duration-200",
-      active
-        ? "bg-cyan-400/10 text-cyan-300"
-        : "text-secondary hover:bg-white/[0.05] hover:text-primary",
-    ].join(" ");
-  };
-
-  const mobileLinkClass = (href) => {
-    const active = isActivePath(pathname, href);
-
-    return [
-      "flex min-h-12 items-center gap-3 rounded-xl px-4 py-3",
-      "text-sm font-semibold transition-colors",
-      active
-        ? "border border-cyan-400/15 bg-cyan-400/10 text-cyan-300"
-        : "border border-transparent text-secondary hover:bg-white/[0.04] hover:text-primary",
-    ].join(" ");
-  };
-
+  const isDark = theme === "dark";
   const wishlistCount = Array.isArray(currentUser?.wishlist)
     ? currentUser.wishlist.length
     : 0;
-
+  const avatar = currentUser?.photoURL || "";
   const displayName =
     currentUser?.displayName ||
     currentUser?.email?.split("@")[0] ||
-    "Player";
-
-  const avatar = currentUser?.photoURL;
-  const isDark = theme === "dark";
-  const signInBusy = authBusy || loading;
-
-  // --------------------------------------------------
-  // RENDER
-  // --------------------------------------------------
+    "Account";
 
   return (
-    <>
-      <header
-        className={[
-          "sticky top-0 z-40 w-full border-b",
-          "border-glass-border transition-all duration-300",
-          scrolled
-            ? "bg-background/90 shadow-[0_8px_35px_rgba(0,0,0,0.18)] backdrop-blur-2xl"
-            : "bg-background/75 backdrop-blur-xl",
-        ].join(" ")}
-      >
-        {/* Neon top edge */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent" />
+    <header className="sticky top-0 z-40 w-full border-b border-glass-border bg-header/95 backdrop-blur-md">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex h-16 items-center justify-between gap-3">
+          {/* Left: Mobile trigger + Wordmark + Platform Links */}
+          <div className="flex items-center gap-3 lg:gap-6">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-glass-border bg-card text-primary transition hover:border-accent lg:hidden"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Menu className="h-5 w-5" />
+              )}
+            </button>
 
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-          <div className="flex min-h-[60px] items-center justify-between gap-1.5 py-2 sm:min-h-[72px] sm:gap-3 sm:py-0">
-            {/* BRAND */}
             <Link
               href="/"
-              aria-label="Nexus Gaming home"
-              className="group flex min-w-0 shrink items-center gap-2 sm:gap-3"
+              className="flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-primary"
             >
-              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-400/30 bg-gradient-to-br from-cyan-400/20 to-violet-500/20 shadow-[0_0_22px_rgba(34,211,238,0.08)] transition duration-300 group-hover:scale-105 group-hover:border-cyan-300/70 sm:h-11 sm:w-11 sm:rounded-2xl">
-                <Gamepad2 className="h-5 w-5 text-cyan-300 transition-transform duration-300 group-hover:rotate-[-8deg] sm:h-6 sm:w-6" />
-                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-black bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              </div>
-
-              <div className="min-w-0 leading-none">
-                <span className="block text-lg font-black tracking-[0.06em] text-primary sm:text-2xl sm:tracking-[0.12em]">
-                  NEXUS<span className="text-cyan-400">.</span>
-                </span>
-
-                <span className="mt-1.5 hidden text-[9px] font-semibold uppercase tracking-[0.28em] text-secondary sm:block">
-                  Gaming marketplace
-                </span>
-              </div>
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-white">
+                <Gamepad2 className="h-5 w-5" />
+              </span>
+              <span>
+                NEXUS<span className="text-accent">.</span>
+              </span>
             </Link>
 
-            {/* DESKTOP NAVIGATION */}
             <nav
-              aria-label="Main navigation"
+              aria-label="Primary navigation"
               className="hidden items-center gap-1 lg:flex"
             >
-              {NAV_LINKS.filter(
-                (item) => !item.authRequired || currentUser
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = isActivePath(pathname, item.href);
-
+              {PLATFORM_LINKS.map((item) => {
+                const active =
+                  item.href === "/explore" && pathname === "/explore";
                 return (
                   <Link
-                    key={item.href}
+                    key={item.label}
                     href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={navLinkClass(item.href)}
+                    className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      active
+                        ? "bg-elevated text-primary"
+                        : "text-secondary hover:bg-card hover:text-primary"
+                    }`}
                   >
-                    <Icon
-                      className={[
-                        "h-4 w-4 transition-colors",
-                        item.href === "/wishlist" && wishlistCount > 0
-                          ? "text-pink-400"
-                          : "group-hover:text-cyan-300",
-                      ].join(" ")}
-                    />
-
                     {item.label}
-
-                    {item.href === "/wishlist" && wishlistCount > 0 && (
-                      <span className="rounded-full bg-pink-500/15 px-1.5 py-0.5 text-[10px] text-pink-300">
-                        {wishlistCount}
-                      </span>
-                    )}
-
-                    {active && (
-                      <span className="absolute inset-x-3 -bottom-1 h-0.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.7)]" />
-                    )}
                   </Link>
                 );
               })}
             </nav>
-
-            {/* ACTIONS */}
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-              {/* Day / Night Theme Toggle */}
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
-                title={`Switch to ${isDark ? "light" : "dark"} mode`}
-                className="group inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-glass-border bg-card/80 px-3 text-xs font-semibold text-primary shadow-sm backdrop-blur-sm transition-all duration-200 hover:border-accent/50 hover:bg-accent/10"
-              >
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors ${
-                    isDark
-                      ? "bg-accent/15 text-accent"
-                      : "bg-amber-400/20 text-amber-500"
-                  }`}
-                >
-                  {isDark ? (
-                    <Moon className="h-3.5 w-3.5" />
-                  ) : (
-                    <Sun className="h-3.5 w-3.5" />
-                  )}
-                </span>
-                <span className="hidden sm:inline">
-                  {isDark ? "Night" : "Day"}
-                </span>
-              </button>
-
-              <div className="mx-1 hidden h-7 w-px bg-glass-border sm:block" />
-
-              {/* Signed-in profile */}
-              {currentUser ? (
-                <div className="relative hidden sm:block" ref={profileRef}>
-                  <button
-                    type="button"
-                    onClick={() => setProfileOpen((value) => !value)}
-                    aria-expanded={profileOpen}
-                    aria-haspopup="menu"
-                    aria-label="Open profile menu"
-                    className="flex items-center gap-2 rounded-xl border border-transparent p-1.5 transition hover:border-glass-border hover:bg-white/[0.05]"
-                  >
-                    {avatar ? (
-                      <img
-                        src={avatar}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="h-8 w-8 rounded-lg border border-cyan-400/30 object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/25 bg-cyan-400/10">
-                        <User className="h-4 w-4 text-cyan-300" />
-                      </span>
-                    )}
-
-                    <span className="hidden max-w-24 truncate text-sm font-medium text-primary xl:block">
-                      {displayName}
-                    </span>
-
-                    <ChevronDown
-                      className={[
-                        "hidden h-4 w-4 text-secondary transition-transform xl:block",
-                        profileOpen ? "rotate-180" : "",
-                      ].join(" ")}
-                    />
-                  </button>
-
-                  {profileOpen && (
-                    <div
-                      role="menu"
-                      className="absolute right-0 top-full mt-3 w-64 overflow-hidden rounded-2xl border border-glass-border bg-[#0b101b] shadow-[0_15px_50px_rgba(0,0,0,0.5)]"
-                    >
-                      <div className="border-b border-glass-border bg-gradient-to-br from-cyan-400/10 to-violet-500/10 p-4">
-                        <div className="flex items-center gap-3">
-                          {avatar ? (
-                            <img
-                              src={avatar}
-                              alt=""
-                              referrerPolicy="no-referrer"
-                              className="h-10 w-10 rounded-xl border border-cyan-400/30 object-cover"
-                            />
-                          ) : (
-                            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-400/10">
-                              <User className="h-5 w-5 text-cyan-300" />
-                            </span>
-                          )}
-
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-primary">
-                              {displayName}
-                            </p>
-                            <p className="truncate text-xs text-secondary">
-                              {currentUser.email}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          Signed in
-                        </div>
-                      </div>
-
-                      <div className="p-2">
-                        <Link
-                          href="/wishlist"
-                          role="menuitem"
-                          onClick={() => setProfileOpen(false)}
-                          className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm text-secondary transition hover:bg-white/[0.05] hover:text-pink-300"
-                        >
-                          <span className="flex items-center gap-2">
-                            <Heart className="h-4 w-4" />
-                            Wishlist
-                          </span>
-                          <span>{wishlistCount}</span>
-                        </Link>
-
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={handleLogout}
-                          className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-300 transition hover:bg-red-400/10"
-                        >
-                          <LogOut className="h-4 w-4" />
-                          Sign out
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleLogin}
-                  disabled={signInBusy}
-                  className="hidden items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-sm font-semibold text-cyan-300 transition hover:border-cyan-300/60 hover:bg-cyan-400/15 hover:shadow-[0_0_18px_rgba(34,211,238,0.1)] disabled:cursor-wait disabled:opacity-60 sm:flex"
-                >
-                  {signInBusy ? (
-                    <LoaderCircle className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <User className="h-4 w-4" />
-                  )}
-                  {authBusy ? "Connecting..." : loading ? "Loading..." : "Sign in"}
-                </button>
-              )}
-
-              {/* Mobile menu button */}
-              <button
-                ref={mobileMenuButtonRef}
-                type="button"
-                onClick={() => setMobileMenuOpen((value) => !value)}
-                aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-                aria-expanded={mobileMenuOpen}
-                aria-controls="nexus-mobile-navigation"
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-glass-border text-primary transition hover:border-cyan-400/30 hover:bg-cyan-400/5 lg:hidden"
-              >
-                {mobileMenuOpen ? (
-                  <X className="h-5 w-5" />
-                ) : (
-                  <Menu className="h-5 w-5" />
-                )}
-              </button>
-            </div>
           </div>
-        </div>
 
-        {/* MOBILE NAVIGATION */}
-        {mobileMenuOpen && (
+          {/* Center: Prominent Search Bar (Desktop) */}
           <div
-            id="nexus-mobile-navigation"
-            ref={mobileMenuRef}
-            className="border-t border-glass-border bg-[#080c14]/98 px-3 pb-5 pt-3 shadow-2xl backdrop-blur-2xl sm:px-6 lg:hidden"
+            ref={searchBoxRef}
+            className="relative hidden max-w-md flex-1 md:block"
           >
-            <nav aria-label="Mobile navigation" className="space-y-1">
-              {NAV_LINKS.filter(
-                (item) => !item.authRequired || currentUser
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = isActivePath(pathname, item.href);
+            <form onSubmit={handleSearchSubmit} className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" />
+              <input
+                type="search"
+                value={searchText}
+                onFocus={() => {
+                  ensureCatalogLoaded();
+                  setSuggestionsOpen(true);
+                }}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setSuggestionsOpen(true);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder="Search games (e.g. GTA V, RDR2, PC)..."
+                aria-label="Search marketplace"
+                aria-expanded={suggestionsOpen && suggestions.length > 0}
+                className="w-full rounded-lg border border-glass-border bg-card py-2 pl-10 pr-20 text-sm text-primary placeholder-secondary transition focus:border-accent focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Submit search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md bg-accent px-2.5 py-1 text-xs font-bold text-white transition hover:bg-accent-hover"
+              >
+                Search
+              </button>
+            </form>
 
-                return (
+            {suggestionsOpen && suggestions.length > 0 && (
+              <div
+                role="listbox"
+                aria-label="Search suggestions"
+                className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-glass-border bg-card shadow-2xl"
+              >
+                {suggestions.map((item, idx) => (
                   <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={mobileLinkClass(item.href)}
+                    key={item.id}
+                    href={`/games/${encodeURIComponent(item.id)}`}
+                    onClick={() => setSuggestionsOpen(false)}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 text-sm transition ${
+                      idx === activeIndex
+                        ? "bg-elevated text-primary"
+                        : "hover:bg-elevated/70 text-primary"
+                    }`}
                   >
-                    <Icon className="h-5 w-5 shrink-0" />
-                    <span>{item.label}</span>
-
-                    {item.href === "/wishlist" && wishlistCount > 0 && (
-                      <span className="ml-auto rounded-full bg-pink-500/15 px-2 py-0.5 text-xs text-pink-300">
-                        {wishlistCount}
-                      </span>
-                    )}
-
-                    {active && (
-                      <span className="ml-auto h-1.5 w-1.5 rounded-full bg-cyan-300" />
-                    )}
+                    <img
+                      src={item.imageUrl || "https://placehold.co/80x50/171719/F5F5F5?text=Game"}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-10 w-14 shrink-0 rounded-md border border-glass-border object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{item.title}</p>
+                      <p className="truncate text-xs text-secondary">
+                        {item.platform || "PC"}
+                        {item.edition ? ` • ${item.edition}` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-bold text-accent">
+                      {formatINR(item.price)}
+                    </span>
                   </Link>
-                );
-              })}
-
-              {/* Mobile authentication */}
-              {!currentUser ? (
+                ))}
                 <button
                   type="button"
-                  onClick={handleLogin}
-                  disabled={signInBusy}
-                  className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-3 text-sm font-semibold text-cyan-300 transition hover:bg-cyan-400/15 disabled:opacity-50"
+                  onClick={handleSearchSubmit}
+                  className="w-full border-t border-glass-border bg-elevated px-3.5 py-2 text-left text-xs font-semibold text-accent transition hover:bg-card"
                 >
-                  {signInBusy ? (
-                    <LoaderCircle className="h-5 w-5 animate-spin" />
-                  ) : (
-                    <User className="h-5 w-5" />
-                  )}
-                  {authBusy ? "Connecting..." : loading ? "Loading..." : "Sign in with Google"}
+                  View all results for &ldquo;{searchText.trim()}&rdquo;
                 </button>
-              ) : (
-                <div className="mt-3 border-t border-glass-border pt-3">
-                  <div className="flex items-center gap-3 rounded-xl px-3 py-2">
-                    {avatar ? (
-                      <img
-                        src={avatar}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="h-9 w-9 shrink-0 rounded-xl object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-400/10">
-                        <User className="h-5 w-5 text-cyan-300" />
-                      </span>
-                    )}
+              </div>
+            )}
+          </div>
 
-                    <div className="min-w-0 flex-1">
+          {/* Right: Theme, Wishlist, Cart, Account */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
+              title={`Switch to ${isDark ? "light" : "dark"} mode`}
+              className="flex h-9 items-center gap-1.5 rounded-lg border border-glass-border bg-card px-2.5 text-xs font-semibold text-primary transition hover:border-accent"
+            >
+              {isDark ? (
+                <Moon className="h-4 w-4 text-accent" />
+              ) : (
+                <Sun className="h-4 w-4 text-accent" />
+              )}
+              <span className="hidden sm:inline">
+                {isDark ? "Dark" : "Light"}
+              </span>
+            </button>
+
+            <Link
+              href="/wishlist"
+              aria-label="Wishlist"
+              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-glass-border bg-card text-secondary transition hover:border-accent hover:text-primary"
+            >
+              <Heart className="h-4 w-4" />
+              {wishlistCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
+
+            <Link
+              href="/checkout"
+              aria-label={`Cart and checkout, ${totalItems} items`}
+              className="relative flex h-9 items-center gap-1.5 rounded-lg border border-glass-border bg-card px-2.5 text-xs font-semibold text-primary transition hover:border-accent"
+            >
+              <ShoppingBag className="h-4 w-4 text-accent" />
+              <span className="hidden sm:inline">Cart</span>
+              <span className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-white">
+                {totalItems}
+              </span>
+            </Link>
+
+            {/* Account */}
+            {currentUser ? (
+              <div className="relative" ref={profileRef}>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-expanded={profileOpen}
+                  aria-haspopup="menu"
+                  className="flex h-9 items-center gap-2 rounded-lg border border-glass-border bg-card px-2.5 text-sm font-medium text-primary transition hover:border-accent"
+                >
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="h-6 w-6 rounded-md object-cover"
+                    />
+                  ) : (
+                    <User className="h-4 w-4 text-accent" />
+                  )}
+                  <span className="hidden max-w-24 truncate xl:inline">
+                    {displayName}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-secondary" />
+                </button>
+
+                {profileOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-glass-border bg-card py-1.5 shadow-2xl"
+                  >
+                    <div className="border-b border-glass-border px-3.5 py-2">
                       <p className="truncate text-sm font-semibold text-primary">
                         {displayName}
                       </p>
@@ -750,44 +427,118 @@ export default function Navbar() {
                       </p>
                     </div>
 
-                    <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-300" />
+                    <Link
+                      href="/orders"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-primary transition hover:bg-elevated"
+                    >
+                      <ClipboardList className="h-4 w-4 text-accent" />
+                      My Orders
+                    </Link>
+
+                    <Link
+                      href="/wishlist"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-primary transition hover:bg-elevated"
+                    >
+                      <Heart className="h-4 w-4 text-accent" />
+                      Wishlist
+                    </Link>
+
+                    <Link
+                      href="/support"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-primary transition hover:bg-elevated"
+                    >
+                      <HelpCircle className="h-4 w-4 text-accent" />
+                      FAQs &amp; Support
+                    </Link>
+
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        className="flex items-center gap-2.5 px-3.5 py-2 text-sm font-semibold text-accent transition hover:bg-elevated"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        Admin Panel
+                      </Link>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2.5 border-t border-glass-border px-3.5 py-2 text-left text-sm text-danger transition hover:bg-elevated"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="mt-2 flex min-h-12 w-full items-center gap-3 rounded-xl px-4 py-3 text-sm text-red-300 transition hover:bg-red-400/10"
-                  >
-                    <LogOut className="h-5 w-5" />
-                    Sign out
-                  </button>
-                </div>
-              )}
-
-              {/* Mobile footer controls */}
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-glass-border bg-white/[0.02] px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-secondary">
-                  <Zap className="h-4 w-4 shrink-0 text-cyan-300" />
-                  <span>NEXUS GAMING</span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="flex shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-secondary transition hover:bg-white/[0.05] hover:text-cyan-300"
-                >
-                  {isDark ? (
-                    <Sun className="h-4 w-4" />
-                  ) : (
-                    <Moon className="h-4 w-4" />
-                  )}
-                  {isDark ? "Light mode" : "Dark mode"}
-                </button>
+                )}
               </div>
-            </nav>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLogin}
+                disabled={authBusy || loading}
+                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-60"
+              >
+                {authBusy ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <User className="h-4 w-4" />
+                )}
+                <span>Sign in</span>
+              </button>
+            )}
           </div>
-        )}
-      </header>
-    </>
+        </div>
+      </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="border-t border-glass-border bg-header px-4 py-4 lg:hidden">
+          <form onSubmit={handleSearchSubmit} className="relative mb-4">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" />
+            <input
+              type="search"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Search games, platforms..."
+              aria-label="Mobile search"
+              className="w-full rounded-lg border border-glass-border bg-card py-2.5 pl-10 pr-4 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
+            />
+          </form>
+
+          <nav className="grid grid-cols-2 gap-2">
+            {PLATFORM_LINKS.map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className="rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
+              >
+                {item.label}
+              </Link>
+            ))}
+            <Link
+              href="/orders"
+              className="rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
+            >
+              My Orders
+            </Link>
+            <Link
+              href="/support"
+              className="rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
+            >
+              FAQs &amp; Support
+            </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="col-span-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2.5 text-sm font-semibold text-accent"
+              >
+                Admin Panel
+              </Link>
+            )}
+          </nav>
+        </div>
+      )}
+    </header>
   );
 }
