@@ -8,6 +8,7 @@ import ConsentBanner from "@/components/ConsentBanner";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
 import FestivalOverlay from "@/components/FestivalOverlay";
 import MaintenanceGate from "@/components/MaintenanceGate";
+import DebugGuard from "@/components/DebugGuard";
 import "./globals.css";
 
 const SITE_URL =
@@ -65,6 +66,7 @@ export default function RootLayout({ children }) {
               <ConsentBanner />
             </MaintenanceGate>
             <AnalyticsTracker />
+            <DebugGuard />
           </CartProvider>
         </AuthProvider>
       </body>
