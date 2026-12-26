@@ -16,8 +16,10 @@ import { apiUrl } from "@/lib/api";
 
 import {
   GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
 } from "firebase/auth";
 
@@ -58,6 +60,28 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true;
+
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          result.user
+            .getIdToken()
+            .then((idToken) =>
+              fetch(apiUrl("/api/auth/session"), {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ idToken }),
+              })
+            )
+            .catch(() => {});
+        }
+      })
+      .catch((err) => {
+        if (active && err?.code !== "auth/popup-closed-by-user") {
+          setAuthError(err?.message || "Google sign-in redirect failed.");
+        }
+      });
 
     const unsubscribe = onAuthStateChanged(
       auth,
@@ -229,6 +253,22 @@ export function AuthProvider({ children }) {
       // Return the real Firebase User to callers that need it.
       return result.user;
     } catch (error) {
+      if (
+        error?.code === "auth/popup-blocked" ||
+        error?.code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        await signInWithRedirect(auth, provider);
+        return null;
+      }
+
+      if (error?.code === "auth/unauthorized-domain") {
+        const host =
+          typeof window !== "undefined" ? window.location.hostname : "this domain";
+        const msg = `Domain "${host}" is not authorized in Firebase Auth. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+
       if (error.code !== "auth/popup-closed-by-user") {
         console.error("Google sign-in failed:", error);
         setAuthError(

@@ -69,6 +69,7 @@ export default function Navbar() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [theme, setTheme] = useState("dark");
   const [authBusy, setAuthBusy] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
 
   // Debounced search & suggestions
   const [searchText, setSearchText] = useState("");
@@ -217,10 +218,20 @@ export default function Navbar() {
   async function handleLogin() {
     if (authBusy || loading) return;
     setAuthBusy(true);
+    setAuthNotice("");
     try {
       await loginWithGoogle();
     } catch (err) {
       console.error("Sign in failed:", err);
+      if (err?.code !== "auth/popup-closed-by-user") {
+        const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+        const inAppBrowser = /WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua);
+        setAuthNotice(
+          inAppBrowser
+            ? "Google Sign-In is blocked inside in-app browsers (like WhatsApp). Tap 'Open in Safari / Chrome' to sign in."
+            : err?.message || "Google sign-in failed. Please try again."
+        );
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -647,6 +658,21 @@ export default function Navbar() {
               </Link>
             )}
           </nav>
+        </div>
+      )}
+      {authNotice && (
+        <div
+          role="alert"
+          className="border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-center text-xs text-red-200"
+        >
+          <span>{authNotice}</span>
+          <button
+            type="button"
+            onClick={() => setAuthNotice("")}
+            className="ml-3 font-semibold underline hover:text-white"
+          >
+            Dismiss
+          </button>
         </div>
       )}
     </header>
