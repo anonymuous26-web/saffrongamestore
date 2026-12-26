@@ -236,6 +236,18 @@ export function AuthProvider({ children }) {
     try {
       const result = await signInWithPopup(auth, provider);
 
+      if (result?.user) {
+        setFirebaseUser(result.user);
+        setCurrentUser((prev) => ({
+          uid: result.user.uid,
+          email: result.user.email ?? prev?.email ?? "",
+          displayName: result.user.displayName ?? prev?.displayName ?? "Player",
+          photoURL: result.user.photoURL ?? prev?.photoURL ?? "",
+          wishlist: Array.isArray(prev?.wishlist) ? prev.wishlist : [],
+          createdAt: prev?.createdAt ?? null,
+        }));
+      }
+
       // Establish HttpOnly Secure session cookie in the background.
       result.user
         ?.getIdToken()
@@ -249,8 +261,6 @@ export function AuthProvider({ children }) {
         )
         .catch(() => {});
 
-      // The auth-state listener will populate both context states.
-      // Return the real Firebase User to callers that need it.
       return result.user;
     } catch (error) {
       if (
@@ -278,6 +288,13 @@ export function AuthProvider({ children }) {
 
       throw error;
     }
+  }, []);
+
+  const loginWithGoogleRedirect = useCallback(async () => {
+    setAuthError(null);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await signInWithRedirect(auth, provider);
   }, []);
 
   const logout = useCallback(async () => {
@@ -386,6 +403,7 @@ export function AuthProvider({ children }) {
       loading,
       authError,
       loginWithGoogle,
+      loginWithGoogleRedirect,
       logout,
       updateWishlist,
       getIdToken,
@@ -396,6 +414,7 @@ export function AuthProvider({ children }) {
       loading,
       authError,
       loginWithGoogle,
+      loginWithGoogleRedirect,
       logout,
       updateWishlist,
       getIdToken,

@@ -59,7 +59,14 @@ function getInitialTheme() {
 }
 
 export default function Navbar() {
-  const { currentUser, isAdmin, loginWithGoogle, logout, loading } = useAuth();
+  const {
+    currentUser,
+    isAdmin,
+    loginWithGoogle,
+    loginWithGoogleRedirect,
+    logout,
+    loading,
+  } = useAuth();
   const { totalItems } = useCart();
 
   const router = useRouter();
@@ -220,16 +227,25 @@ export default function Navbar() {
     setAuthBusy(true);
     setAuthNotice("");
     try {
-      await loginWithGoogle();
+      const user = await loginWithGoogle();
+      if (!user) {
+        setAuthNotice("Sign-in window closed before completing. Tap 'Use Redirect Sign-In' if popup was blocked.");
+      }
     } catch (err) {
       console.error("Sign in failed:", err);
-      if (err?.code !== "auth/popup-closed-by-user") {
-        const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
-        const inAppBrowser = /WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua);
+      const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+      const inAppBrowser = /WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua);
+      if (inAppBrowser) {
         setAuthNotice(
-          inAppBrowser
-            ? "Google Sign-In is blocked inside in-app browsers (like WhatsApp). Tap 'Open in Safari / Chrome' to sign in."
-            : err?.message || "Google sign-in failed. Please try again."
+          "Google Sign-In is blocked inside in-app browsers (like WhatsApp). Open this link in Safari or Chrome to sign in."
+        );
+      } else if (err?.code === "auth/popup-closed-by-user") {
+        setAuthNotice(
+          "Sign-in popup closed before completing. If your browser blocked it, tap 'Use Redirect Sign-In' below."
+        );
+      } else {
+        setAuthNotice(
+          err?.message || "Google sign-in failed. Please try again."
         );
       }
     } finally {
@@ -666,6 +682,13 @@ export default function Navbar() {
           className="border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-center text-xs text-red-200"
         >
           <span>{authNotice}</span>
+          <button
+            type="button"
+            onClick={() => loginWithGoogleRedirect?.()}
+            className="ml-3 rounded bg-accent px-2 py-0.5 font-semibold text-white hover:bg-accent-hover"
+          >
+            Use Redirect Sign-In
+          </button>
           <button
             type="button"
             onClick={() => setAuthNotice("")}
