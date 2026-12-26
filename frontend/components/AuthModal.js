@@ -20,8 +20,6 @@ export default function AuthModal() {
     loginWithEmail,
     registerWithEmail,
     sendPasswordReset,
-    loginWithGoogle,
-    loginWithGoogleRedirect,
   } = useAuth();
 
   const [mode, setMode] = useState("signin");
@@ -87,31 +85,6 @@ export default function AuthModal() {
       );
     } catch (err) {
       setError(err?.message || "Could not send reset email.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleGoogle() {
-    if (busy) return;
-    setError("");
-    setInfo("");
-    setBusy(true);
-    try {
-      const user = await loginWithGoogle();
-      if (user) {
-        closeAuthModal();
-      } else {
-        setInfo("Redirecting to Google sign-in...");
-      }
-    } catch (err) {
-      if (err?.code === "auth/popup-closed-by-user") {
-        setError(
-          "Google window closed before completing. Use Email & Password above or tap Redirect Sign-In below."
-        );
-      } else {
-        setError(err?.message || "Google sign-in failed.");
-      }
     } finally {
       setBusy(false);
     }
@@ -306,32 +279,6 @@ export default function AuthModal() {
             {mode === "signup" ? "Create Account" : "Sign In"}
           </button>
         </form>
-
-        <div className="my-4 flex items-center gap-3">
-          <div className="h-px flex-1 bg-glass-border" />
-          <span className="text-[11px] uppercase tracking-wider text-secondary">
-            or
-          </span>
-          <div className="h-px flex-1 bg-glass-border" />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogle}
-          disabled={busy}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-glass-border bg-elevated py-2.5 text-sm font-semibold text-primary transition hover:border-accent disabled:opacity-60"
-        >
-          <span>Continue with Google</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => loginWithGoogleRedirect?.()}
-          disabled={busy}
-          className="mt-2 w-full text-center text-xs text-secondary hover:text-accent"
-        >
-          Having popup issues? Use Google Redirect Sign-In
-        </button>
       </div>
     </div>
   );

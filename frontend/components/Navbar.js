@@ -64,7 +64,6 @@ export default function Navbar() {
     isAdmin,
     authError,
     openAuthModal,
-    loginWithGoogleRedirect,
     logout,
     loading,
   } = useAuth();
@@ -658,13 +657,6 @@ export default function Navbar() {
           className="border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-center text-xs text-red-200"
         >
           <span>{authNotice || authError}</span>
-          <button
-            type="button"
-            onClick={() => loginWithGoogleRedirect?.()}
-            className="ml-3 rounded bg-accent px-2 py-0.5 font-semibold text-white hover:bg-accent-hover"
-          >
-            Use Redirect Sign-In
-          </button>
           <button
             type="button"
             onClick={() => setAuthNotice("")}

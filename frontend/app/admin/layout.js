@@ -135,7 +135,6 @@ function AccessMessage({
   userEmail = "",
   emailVerified = true,
   onLoginEmail,
-  onLoginGoogle,
   onResendVerification,
   onSignOut,
 }) {
@@ -155,22 +154,6 @@ function AccessMessage({
       await onLoginEmail(adminEmail, adminPassword);
     } catch (err) {
       setFormError(err?.message || "Admin sign-in failed.");
-    } finally {
-      setFormBusy(false);
-    }
-  }
-
-  async function handleAdminGoogleLogin() {
-    if (formBusy || !onLoginGoogle) return;
-    setFormBusy(true);
-    setFormError("");
-    setFormInfo("");
-    try {
-      await onLoginGoogle();
-    } catch (err) {
-      if (err?.code !== "auth/popup-closed-by-user") {
-        setFormError(err?.message || "Google sign-in failed.");
-      }
     } finally {
       setFormBusy(false);
     }
@@ -263,15 +246,6 @@ function AccessMessage({
             >
               {formBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
               Sign in with Admin Email
-            </button>
-
-            <button
-              type="button"
-              onClick={handleAdminGoogleLogin}
-              disabled={formBusy}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-glass-border bg-elevated py-2.5 text-sm font-semibold text-primary transition hover:border-accent disabled:opacity-60"
-            >
-              Continue with Google
             </button>
           </form>
         )}
@@ -502,7 +476,6 @@ export default function AdminLayout({ children }) {
         icon={ShieldCheck}
         showAdminSignIn
         onLoginEmail={auth?.loginWithEmail}
-        onLoginGoogle={auth?.loginWithGoogle}
       />
     );
   }
