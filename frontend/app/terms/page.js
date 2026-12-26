@@ -69,8 +69,13 @@ export default function TermsPage() {
               are verified on our server using idempotency protection to prevent
               duplicate orders. Submitting a UTR reference does not mark an
               order paid; orders remain pending until an administrator verifies
-              receipt against merchant UPI records. Submitting fake or altered
-              UTRs results in immediate rejection and account suspension.
+              receipt against merchant UPI records.{" "}
+              <strong>
+                Order approval generally takes 1–24 hours after you have paid
+                for the game you want.
+              </strong>{" "}
+              Submitting fake or altered UTRs results in immediate rejection and
+              account suspension.
             </p>
           </section>
 
