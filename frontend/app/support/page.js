@@ -17,7 +17,7 @@ function SupportContent() {
   const searchParams = useSearchParams();
   const initialOrderId = searchParams.get("orderId") || "";
 
-  const { currentUser, firebaseUser, getIdToken, loginWithGoogle } = useAuth();
+  const { currentUser, firebaseUser, getIdToken, openAuthModal } = useAuth();
 
   const [faqs, setFaqs] = useState([]);
   const [faqQuery, setFaqQuery] = useState("");
@@ -199,10 +199,10 @@ function SupportContent() {
               </p>
               <button
                 type="button"
-                onClick={() => loginWithGoogle?.()}
+                onClick={() => openAuthModal?.("signin")}
                 className="cursor-pointer rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover"
               >
-                Sign in with Google
+                Sign in to continue
               </button>
             </div>
           ) : (

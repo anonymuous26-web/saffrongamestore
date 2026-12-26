@@ -130,7 +130,69 @@ function AccessMessage({
   icon: Icon,
   onRetry,
   showRetry = false,
+  showAdminSignIn = false,
+  showSwitchAccount = false,
+  userEmail = "",
+  emailVerified = true,
+  onLoginEmail,
+  onLoginGoogle,
+  onResendVerification,
+  onSignOut,
 }) {
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [formBusy, setFormBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [formInfo, setFormInfo] = useState("");
+
+  async function handleAdminEmailLogin(e) {
+    e.preventDefault();
+    if (formBusy || !onLoginEmail) return;
+    setFormBusy(true);
+    setFormError("");
+    setFormInfo("");
+    try {
+      await onLoginEmail(adminEmail, adminPassword);
+    } catch (err) {
+      setFormError(err?.message || "Admin sign-in failed.");
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleAdminGoogleLogin() {
+    if (formBusy || !onLoginGoogle) return;
+    setFormBusy(true);
+    setFormError("");
+    setFormInfo("");
+    try {
+      await onLoginGoogle();
+    } catch (err) {
+      if (err?.code !== "auth/popup-closed-by-user") {
+        setFormError(err?.message || "Google sign-in failed.");
+      }
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    if (formBusy || !onResendVerification) return;
+    setFormBusy(true);
+    setFormError("");
+    setFormInfo("");
+    try {
+      await onResendVerification();
+      setFormInfo(
+        "Verification email sent. Open the link in your inbox, then sign out and sign back in."
+      );
+    } catch (err) {
+      setFormError(err?.message || "Could not send verification email.");
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <section className="w-full max-w-md rounded-2xl border border-glass-border bg-card p-6 text-center shadow-xl sm:p-8">
@@ -142,6 +204,114 @@ function AccessMessage({
           {message}
         </p>
 
+        {showAdminSignIn && (
+          <form
+            onSubmit={handleAdminEmailLogin}
+            className="mt-6 space-y-3 text-left"
+          >
+            <div>
+              <label
+                htmlFor="admin-login-email"
+                className="mb-1 block text-xs font-medium text-secondary"
+              >
+                Admin Email
+              </label>
+              <input
+                id="admin-login-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                placeholder="admin@saffrongamestore.in"
+                className="w-full rounded-xl border border-glass-border bg-elevated px-3.5 py-2.5 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-login-password"
+                className="mb-1 block text-xs font-medium text-secondary"
+              >
+                Admin Password
+              </label>
+              <input
+                id="admin-login-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="Enter admin password"
+                className="w-full rounded-xl border border-glass-border bg-elevated px-3.5 py-2.5 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
+              />
+            </div>
+
+            {formError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger"
+              >
+                {formError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={formBusy}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover disabled:opacity-60"
+            >
+              {formBusy && <LoaderCircle className="h-4 w-4 animate-spin" />}
+              Sign in with Admin Email
+            </button>
+
+            <button
+              type="button"
+              onClick={handleAdminGoogleLogin}
+              disabled={formBusy}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-glass-border bg-elevated py-2.5 text-sm font-semibold text-primary transition hover:border-accent disabled:opacity-60"
+            >
+              Continue with Google
+            </button>
+          </form>
+        )}
+
+        {showSwitchAccount && (
+          <div className="mt-5 space-y-3">
+            {userEmail && (
+              <p className="text-xs text-secondary">
+                Signed in as <strong className="text-primary">{userEmail}</strong>
+              </p>
+            )}
+            {!emailVerified && (
+              <div className="rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs text-primary">
+                <p>
+                  This account&apos;s email is not verified yet. Admin access
+                  requires a verified email.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={formBusy}
+                  className="mt-2 cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:opacity-60"
+                >
+                  Resend Verification Email
+                </button>
+              </div>
+            )}
+            {formError && (
+              <p role="alert" className="text-xs text-danger">
+                {formError}
+              </p>
+            )}
+            {formInfo && (
+              <p role="status" className="text-xs text-success">
+                {formInfo}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {showRetry && (
             <button
@@ -151,6 +321,17 @@ function AccessMessage({
             >
               <RefreshCw className="h-4 w-4" />
               Retry
+            </button>
+          )}
+
+          {showSwitchAccount && onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent-hover"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out &amp; switch account
             </button>
           )}
 
@@ -316,9 +497,12 @@ export default function AdminLayout({ children }) {
   if (accessState === "unauthenticated") {
     return (
       <AccessMessage
-        title="Sign-in required"
+        title="Admin sign-in required"
         message={error}
         icon={ShieldCheck}
+        showAdminSignIn
+        onLoginEmail={auth?.loginWithEmail}
+        onLoginGoogle={auth?.loginWithGoogle}
       />
     );
   }
@@ -332,6 +516,11 @@ export default function AdminLayout({ children }) {
           "Your account is not authorized to access the administration panel."
         }
         icon={ShieldCheck}
+        showSwitchAccount
+        userEmail={user?.email || ""}
+        emailVerified={Boolean(auth?.firebaseUser?.emailVerified ?? true)}
+        onResendVerification={auth?.resendVerificationEmail}
+        onSignOut={() => auth?.logout?.()}
       />
     );
   }

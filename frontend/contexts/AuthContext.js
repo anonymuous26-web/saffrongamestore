@@ -13,14 +13,20 @@ import {
 
 import { auth, db } from "@/firebase";
 import { apiUrl } from "@/lib/api";
+import AuthModal from "@/components/AuthModal";
 
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  updateProfile,
 } from "firebase/auth";
 
 import {
@@ -54,6 +60,18 @@ export function AuthProvider({ children }) {
 
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState("signin");
+
+  const openAuthModal = useCallback((mode = "signin") => {
+    setAuthError(null);
+    setAuthModalMode(mode === "signup" ? "signup" : "signin");
+    setIsAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setIsAuthModalOpen(false);
+  }, []);
 
   // Prevent stale profile-loading requests from overwriting newer auth state.
   const authGeneration = useRef(0);
@@ -225,6 +243,54 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  const formatAuthError = useCallback((error, fallback = "Authentication failed.") => {
+    const code = error?.code || "";
+    switch (code) {
+      case "auth/invalid-credential":
+      case "auth/wrong-password":
+      case "auth/user-not-found":
+        return "Invalid email or password.";
+      case "auth/invalid-email":
+        return "Please enter a valid email address.";
+      case "auth/email-already-in-use":
+        return "An account with this email already exists. Try signing in instead.";
+      case "auth/weak-password":
+        return "Password must be at least 6 characters.";
+      case "auth/too-many-requests":
+        return "Too many attempts. Please wait a moment and try again.";
+      case "auth/operation-not-allowed":
+        return "Email/Password sign-in is not enabled yet in Firebase Console → Authentication → Sign-in method.";
+      default:
+        return error?.message || fallback;
+    }
+  }, []);
+
+  const applyAuthenticatedUser = useCallback((user) => {
+    if (!user) return;
+    setFirebaseUser(user);
+    setCurrentUser((prev) => ({
+      uid: user.uid,
+      email: user.email ?? prev?.email ?? "",
+      displayName: user.displayName ?? prev?.displayName ?? "Player",
+      photoURL: user.photoURL ?? prev?.photoURL ?? "",
+      wishlist: Array.isArray(prev?.wishlist) ? prev.wishlist : [],
+      createdAt: prev?.createdAt ?? null,
+    }));
+
+    // Establish HttpOnly Secure session cookie in the background.
+    user
+      .getIdToken()
+      .then((idToken) =>
+        fetch(apiUrl("/api/auth/session"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        })
+      )
+      .catch(() => {});
+  }, []);
+
   const loginWithGoogle = useCallback(async () => {
     setAuthError(null);
 
@@ -237,29 +303,8 @@ export function AuthProvider({ children }) {
       const result = await signInWithPopup(auth, provider);
 
       if (result?.user) {
-        setFirebaseUser(result.user);
-        setCurrentUser((prev) => ({
-          uid: result.user.uid,
-          email: result.user.email ?? prev?.email ?? "",
-          displayName: result.user.displayName ?? prev?.displayName ?? "Player",
-          photoURL: result.user.photoURL ?? prev?.photoURL ?? "",
-          wishlist: Array.isArray(prev?.wishlist) ? prev.wishlist : [],
-          createdAt: prev?.createdAt ?? null,
-        }));
+        applyAuthenticatedUser(result.user);
       }
-
-      // Establish HttpOnly Secure session cookie in the background.
-      result.user
-        ?.getIdToken()
-        .then((idToken) =>
-          fetch(apiUrl("/api/auth/session"), {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ idToken }),
-          })
-        )
-        .catch(() => {});
 
       return result.user;
     } catch (error) {
@@ -288,13 +333,107 @@ export function AuthProvider({ children }) {
 
       throw error;
     }
-  }, []);
+  }, [applyAuthenticatedUser]);
 
   const loginWithGoogleRedirect = useCallback(async () => {
     setAuthError(null);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     await signInWithRedirect(auth, provider);
+  }, []);
+
+  const loginWithEmail = useCallback(
+    async (email, password) => {
+      setAuthError(null);
+      const cleanEmail = String(email || "").trim();
+      if (!cleanEmail || !password) {
+        const msg = "Please enter both email and password.";
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+
+      try {
+        const result = await signInWithEmailAndPassword(
+          auth,
+          cleanEmail,
+          password
+        );
+        if (result?.user) {
+          applyAuthenticatedUser(result.user);
+        }
+        return result.user;
+      } catch (error) {
+        const msg = formatAuthError(error, "Email sign-in failed.");
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    [applyAuthenticatedUser, formatAuthError]
+  );
+
+  const registerWithEmail = useCallback(
+    async (email, password, displayName = "") => {
+      setAuthError(null);
+      const cleanEmail = String(email || "").trim();
+      const cleanName = String(displayName || "").trim();
+      if (!cleanEmail || !password) {
+        const msg = "Please enter both email and password.";
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+
+      try {
+        const result = await createUserWithEmailAndPassword(
+          auth,
+          cleanEmail,
+          password
+        );
+        if (result?.user) {
+          if (cleanName) {
+            await updateProfile(result.user, { displayName: cleanName }).catch(
+              () => {}
+            );
+          }
+          await sendEmailVerification(result.user).catch(() => {});
+          applyAuthenticatedUser(result.user);
+        }
+        return result.user;
+      } catch (error) {
+        const msg = formatAuthError(error, "Account creation failed.");
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    [applyAuthenticatedUser, formatAuthError]
+  );
+
+  const sendPasswordReset = useCallback(
+    async (email) => {
+      setAuthError(null);
+      const cleanEmail = String(email || "").trim();
+      if (!cleanEmail) {
+        const msg = "Enter your email address first.";
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+        return true;
+      } catch (error) {
+        const msg = formatAuthError(error, "Could not send password reset email.");
+        setAuthError(msg);
+        throw new Error(msg);
+      }
+    },
+    [formatAuthError]
+  );
+
+  const resendVerificationEmail = useCallback(async () => {
+    if (!auth.currentUser) {
+      throw new Error("Please sign in first.");
+    }
+    await sendEmailVerification(auth.currentUser);
+    return true;
   }, []);
 
   const logout = useCallback(async () => {
@@ -402,8 +541,16 @@ export function AuthProvider({ children }) {
       firebaseUser,
       loading,
       authError,
+      isAuthModalOpen,
+      authModalMode,
+      openAuthModal,
+      closeAuthModal,
       loginWithGoogle,
       loginWithGoogleRedirect,
+      loginWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
+      resendVerificationEmail,
       logout,
       updateWishlist,
       getIdToken,
@@ -413,8 +560,16 @@ export function AuthProvider({ children }) {
       firebaseUser,
       loading,
       authError,
+      isAuthModalOpen,
+      authModalMode,
+      openAuthModal,
+      closeAuthModal,
       loginWithGoogle,
       loginWithGoogleRedirect,
+      loginWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
+      resendVerificationEmail,
       logout,
       updateWishlist,
       getIdToken,
@@ -424,6 +579,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={value}>
       {children}
+      <AuthModal />
     </AuthContext.Provider>
   );
 }

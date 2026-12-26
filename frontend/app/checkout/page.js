@@ -38,7 +38,7 @@ export default function CheckoutPage() {
     currentUser,
     firebaseUser,
     getIdToken,
-    loginWithGoogle,
+    openAuthModal,
     loading: authLoading,
   } = useAuth();
   const {
@@ -690,10 +690,10 @@ export default function CheckoutPage() {
 
           <button
             type="button"
-            onClick={() => loginWithGoogle?.()}
-            className="inline-flex cursor-pointer rounded-xl bg-accent px-6 py-3 font-semibold text-black transition hover:opacity-90"
+            onClick={() => openAuthModal?.("signin")}
+            className="inline-flex cursor-pointer rounded-xl bg-accent px-6 py-3 font-semibold text-white transition hover:bg-accent-hover"
           >
-            Sign in with Google
+            Sign in to continue
           </button>
         </section>
       </main>

@@ -63,7 +63,7 @@ export default function Navbar() {
     currentUser,
     isAdmin,
     authError,
-    loginWithGoogle,
+    openAuthModal,
     loginWithGoogleRedirect,
     logout,
     loading,
@@ -223,35 +223,10 @@ export default function Navbar() {
     }
   }
 
-  async function handleLogin() {
+  function handleLogin() {
     if (authBusy || loading) return;
-    setAuthBusy(true);
     setAuthNotice("");
-    try {
-      const user = await loginWithGoogle();
-      if (!user) {
-        setAuthNotice("Sign-in window closed before completing. Tap 'Use Redirect Sign-In' if popup was blocked.");
-      }
-    } catch (err) {
-      console.error("Sign in failed:", err);
-      const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
-      const inAppBrowser = /WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua);
-      if (inAppBrowser) {
-        setAuthNotice(
-          "Google Sign-In is blocked inside in-app browsers (like WhatsApp). Open this link in Safari or Chrome to sign in."
-        );
-      } else if (err?.code === "auth/popup-closed-by-user") {
-        setAuthNotice(
-          "Sign-in popup closed before completing. If your browser blocked it, tap 'Use Redirect Sign-In' below."
-        );
-      } else {
-        setAuthNotice(
-          err?.message || "Google sign-in failed. Please try again."
-        );
-      }
-    } finally {
-      setAuthBusy(false);
-    }
+    openAuthModal?.("signin");
   }
 
   async function handleLogout() {
