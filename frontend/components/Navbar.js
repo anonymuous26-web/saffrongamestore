@@ -40,8 +40,6 @@ const PLATFORM_LINKS = [
   { label: "Explore", href: "/explore" },
   { label: "PC", href: "/explore?platform=PC" },
   { label: "PlayStation", href: "/explore?platform=PlayStation" },
-  { label: "Xbox", href: "/explore?platform=Xbox" },
-  { label: "Subscriptions", href: "/explore?platform=Subscriptions" },
 ];
 
 const formatINR = (val) =>
@@ -81,6 +79,7 @@ export default function Navbar() {
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const searchBoxRef = useRef(null);
+  const mobileSearchBoxRef = useRef(null);
   const profileRef = useRef(null);
 
   useEffect(() => {
@@ -170,7 +169,9 @@ export default function Navbar() {
 
   useEffect(() => {
     function handleOutside(e) {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+      const inDesktopSearch = searchBoxRef.current?.contains(e.target);
+      const inMobileSearch = mobileSearchBoxRef.current?.contains(e.target);
+      if (!inDesktopSearch && !inMobileSearch) {
         setSuggestionsOpen(false);
       }
       if (profileRef.current && !profileRef.current.contains(e.target)) {
@@ -384,7 +385,7 @@ export default function Navbar() {
               onClick={toggleTheme}
               aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
               title={`Switch to ${isDark ? "light" : "dark"} mode`}
-              className="hidden h-9 items-center gap-1.5 rounded-lg border border-glass-border bg-card px-2.5 text-xs font-semibold text-primary transition hover:border-accent sm:flex"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-glass-border bg-card text-xs font-semibold text-primary transition hover:border-accent sm:w-auto sm:gap-1.5 sm:px-2.5"
             >
               {isDark ? (
                 <Moon className="h-4 w-4 text-accent" />
@@ -530,17 +531,84 @@ export default function Navbar() {
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="border-t border-glass-border bg-header px-4 py-4 lg:hidden">
-          <form onSubmit={handleSearchSubmit} className="relative mb-4">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" />
-            <input
-              type="search"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search games, platforms..."
-              aria-label="Mobile search"
-              className="w-full rounded-lg border border-glass-border bg-card py-2.5 pl-10 pr-4 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
-            />
-          </form>
+          <div ref={mobileSearchBoxRef} className="relative mb-4">
+            <form onSubmit={handleSearchSubmit} className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" />
+              <input
+                type="search"
+                value={searchText}
+                onFocus={() => {
+                  ensureCatalogLoaded();
+                  setSuggestionsOpen(true);
+                }}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setSuggestionsOpen(true);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder="Search games (e.g. GTA V, RDR2)..."
+                aria-label="Mobile search"
+                aria-expanded={suggestionsOpen && suggestions.length > 0}
+                className="w-full rounded-lg border border-glass-border bg-card py-2.5 pl-10 pr-20 text-sm text-primary placeholder-secondary focus:border-accent focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Submit mobile search"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md bg-accent px-2.5 py-1 text-xs font-bold text-white transition hover:bg-accent-hover"
+              >
+                Search
+              </button>
+            </form>
+
+            {suggestionsOpen && suggestions.length > 0 && (
+              <div
+                role="listbox"
+                aria-label="Mobile search suggestions"
+                className="mt-2 overflow-hidden rounded-xl border border-glass-border bg-card shadow-2xl"
+              >
+                {suggestions.map((item, idx) => (
+                  <Link
+                    key={item.id}
+                    href={`/games/${encodeURIComponent(item.id)}`}
+                    onClick={() => {
+                      setSuggestionsOpen(false);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 text-sm transition ${
+                      idx === activeIndex
+                        ? "bg-elevated text-primary"
+                        : "hover:bg-elevated/70 text-primary"
+                    }`}
+                  >
+                    <img
+                      src={item.imageUrl || "https://placehold.co/80x50/171719/F5F5F5?text=Game"}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-10 w-14 shrink-0 rounded-md border border-glass-border object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{item.title}</p>
+                      <p className="truncate text-xs text-secondary">
+                        {item.platform || "PC"}
+                        {item.edition ? ` • ${item.edition}` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-bold text-accent">
+                      {formatINR(item.price)}
+                    </span>
+                  </Link>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleSearchSubmit}
+                  className="w-full border-t border-glass-border bg-elevated px-3.5 py-2 text-left text-xs font-semibold text-accent transition hover:bg-card"
+                >
+                  View all results for &ldquo;{searchText.trim()}&rdquo;
+                </button>
+              </div>
+            )}
+          </div>
 
           <nav className="grid grid-cols-2 gap-2">
             {PLATFORM_LINKS.map((item) => (
@@ -570,17 +638,6 @@ export default function Navbar() {
             >
               FAQs &amp; Support
             </Link>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex items-center justify-between rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
-            >
-              <span>Theme</span>
-              <span className="flex items-center gap-1 text-xs text-accent">
-                {isDark ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-                {isDark ? "Dark" : "Light"}
-              </span>
-            </button>
             {isAdmin && (
               <Link
                 href="/admin"
