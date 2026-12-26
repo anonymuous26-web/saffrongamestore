@@ -423,7 +423,7 @@ export default function GameDetailPage() {
               <img
                 src={
                   activeImage ||
-                  "https://placehold.co/1200x750/171719/F5F5F5?text=Nexus+Gaming"
+                  "https://placehold.co/1200x750/171719/F5F5F5?text=Saffron+Game+Store"
                 }
                 alt={game.title}
                 decoding="async"
@@ -486,6 +486,11 @@ export default function GameDetailPage() {
               </span>
               {game.publisher && (
                 <span className="text-secondary">{game.publisher}</span>
+              )}
+              {game.releaseYear && (
+                <span className="rounded-md border border-glass-border px-2.5 py-1 text-secondary">
+                  {game.releaseYear}
+                </span>
               )}
             </div>
 

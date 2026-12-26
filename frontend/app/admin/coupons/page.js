@@ -200,7 +200,7 @@ export default function AdminCouponsPage() {
               required
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="NEXUS20"
+              placeholder="SAFFRON20"
               className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm uppercase text-primary focus:border-accent focus:outline-none"
             />
           </div>
@@ -421,6 +421,16 @@ export default function AdminCouponsPage() {
                     {c.isMaster && (
                       <span className="rounded bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
                         MASTER
+                      </span>
+                    )}
+                    {c.source === "festival_random_gift" && (
+                      <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                        FESTIVAL RANDOM{c.festivalTheme ? ` (${c.festivalTheme.toUpperCase()})` : ""}
+                      </span>
+                    )}
+                    {c.source === "festival_admin" && (
+                      <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                        FESTIVAL ADMIN{c.festivalTheme ? ` (${c.festivalTheme.toUpperCase()})` : ""}
                       </span>
                     )}
                     <span

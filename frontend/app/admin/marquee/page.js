@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 const DEFAULT_CONFIG = {
-  marqueeText: "Welcome to Nexus Gaming!",
+  marqueeText: "Welcome to Saffron Game Store!",
 };
 
 const EMPTY_COUPON = {
@@ -504,7 +504,7 @@ export default function AdminMarquee() {
               rows={3}
               required
               className="w-full resize-y rounded-xl border border-glass-border bg-black/20 px-4 py-3 text-primary outline-none focus:border-cyan-300/50"
-              placeholder="Welcome to Nexus Gaming!"
+              placeholder="Welcome to Saffron Game Store!"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">

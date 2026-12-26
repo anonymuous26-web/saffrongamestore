@@ -74,6 +74,8 @@ export default function AdminOrdersPage() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [fulfillmentDrafts, setFulfillmentDrafts] = useState({});
+  const [otpDrafts, setOtpDrafts] = useState({});
+  const [otpBusyId, setOtpBusyId] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -220,7 +222,11 @@ export default function AdminOrdersPage() {
           decision,
           note,
           ...(decision === "approve" &&
-          (draft.accessCode || draft.instructions || draft.notes)
+          (draft.accessCode ||
+            draft.accountPassword ||
+            draft.otp ||
+            draft.instructions ||
+            draft.notes)
             ? { fulfillment: draft }
             : {}),
         }),
@@ -250,6 +256,45 @@ export default function AdminOrdersPage() {
       );
     } finally {
       setBusyId("");
+    }
+  };
+
+  const handleUpdateOtp = async (order) => {
+    if (!firebaseUser || otpBusyId) return;
+    const otp = String(
+      otpDrafts[order.id] ?? order.currentOtp ?? ""
+    ).trim();
+    if (!otp) {
+      setError("Please enter an OTP value before saving.");
+      return;
+    }
+
+    setOtpBusyId(order.id);
+    setError("");
+    setNotice("");
+    try {
+      const token = await firebaseUser.getIdToken();
+      const response = await fetch(
+        apiUrl(`/api/admin/orders/${encodeURIComponent(order.id)}/otp`),
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ otp }),
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "Could not update OTP.");
+      }
+      setNotice(`Updated OTP for order ${order.orderId || order.id}.`);
+      await loadSubmissions({ silent: true });
+    } catch (err) {
+      setError(err?.message || "Could not update OTP.");
+    } finally {
+      setOtpBusyId("");
     }
   };
 
@@ -538,6 +583,38 @@ export default function AdminOrdersPage() {
                           placeholder="Activation code / account ID"
                           className="w-full rounded-lg border border-glass-border bg-card px-3 py-1.5 text-primary"
                         />
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <input
+                            value={
+                              fulfillmentDrafts[order.id]?.accountPassword || ""
+                            }
+                            onChange={(e) =>
+                              setFulfillmentDrafts((prev) => ({
+                                ...prev,
+                                [order.id]: {
+                                  ...(prev[order.id] || {}),
+                                  accountPassword: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Account password (optional)"
+                            className="w-full rounded-lg border border-glass-border bg-card px-3 py-1.5 text-primary"
+                          />
+                          <input
+                            value={fulfillmentDrafts[order.id]?.otp || ""}
+                            onChange={(e) =>
+                              setFulfillmentDrafts((prev) => ({
+                                ...prev,
+                                [order.id]: {
+                                  ...(prev[order.id] || {}),
+                                  otp: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Initial OTP (optional, editable later)"
+                            className="w-full rounded-lg border border-glass-border bg-card px-3 py-1.5 text-primary"
+                          />
+                        </div>
                         <textarea
                           rows={2}
                           value={fulfillmentDrafts[order.id]?.instructions || ""}
@@ -553,9 +630,61 @@ export default function AdminOrdersPage() {
                           placeholder="Setup instructions for the customer..."
                           className="w-full rounded-lg border border-glass-border bg-card p-2 text-primary"
                         />
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            disabled={isBusy || Boolean(busyId)}
+                            onClick={() => handleDecision(order, "approve")}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-green-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {isBusy
+                              ? "Verifying & Saving…"
+                              : "Verify Payment & Save Delivery Details"}
+                          </button>
+                        </div>
                       </div>
                     </details>
                   )}
+
+                {(order.paymentStatus === "verified" ||
+                  order.status === "Verified") && (
+                  <div className="mt-4 rounded-xl border border-accent/30 bg-background/50 p-3.5 text-xs">
+                    <p className="flex items-center gap-1.5 font-semibold text-accent">
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Update Delivery OTP (Only Editable Field)
+                    </p>
+                    <p className="mt-1 text-[11px] text-secondary">
+                      Account ID, Password &amp; Setup Instructions are locked
+                      after verification. Enter a new OTP whenever one arrives.
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <input
+                        value={
+                          otpDrafts[order.id] !== undefined
+                            ? otpDrafts[order.id]
+                            : order.currentOtp || ""
+                        }
+                        onChange={(e) =>
+                          setOtpDrafts((prev) => ({
+                            ...prev,
+                            [order.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Enter latest OTP"
+                        className="min-w-44 flex-1 rounded-lg border border-glass-border bg-card px-3 py-1.5 font-mono text-sm text-primary focus:border-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={otpBusyId === order.id}
+                        onClick={() => handleUpdateOtp(order)}
+                        className="cursor-pointer rounded-lg bg-accent px-3.5 py-1.5 font-bold text-white transition hover:bg-accent-hover disabled:opacity-50"
+                      >
+                        {otpBusyId === order.id ? "Saving..." : "Update OTP"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {order.paymentStatus !== "verified" &&
                   order.status !== "Verified" && (

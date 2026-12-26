@@ -62,10 +62,10 @@ export default function AnnouncementStrip() {
       aria-label="Store announcement"
       className="relative z-50 border-b border-glass-border bg-elevated text-primary"
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs sm:text-sm">
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5 text-center">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 text-xs sm:gap-3 sm:px-4 sm:text-sm">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-center">
           <Megaphone className="h-3.5 w-3.5 shrink-0 text-accent" />
-          <p className="truncate font-medium">{announcement.text}</p>
+          <p className="line-clamp-2 font-medium sm:truncate">{announcement.text}</p>
 
           {announcement.couponCode && (
             <button

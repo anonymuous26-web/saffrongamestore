@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Save, Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import { Save, Plus, Trash2, ArrowUp, ArrowDown, Sparkles, Upload } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl } from "@/lib/api";
+import { uploadAdminImageToCloudinary } from "@/lib/cloudinaryUpload";
 
 export default function AdminCampaignsPage() {
   const { firebaseUser, getIdToken } = useAuth();
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingSlideIdx, setUploadingSlideIdx] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -114,6 +116,465 @@ export default function AdminCampaignsPage() {
           {message}
         </div>
       )}
+
+      {/* Maintenance Window & Platform Coming Soon */}
+      <section className="space-y-4 rounded-2xl border border-glass-border bg-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-primary">
+              Maintenance Window &amp; Platform Availability
+            </h2>
+            <p className="text-xs text-secondary">
+              Lock the public storefront during maintenance, and control Coming Soon notices for Xbox &amp; Subscriptions.
+            </p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300">
+            <input
+              type="checkbox"
+              checked={Boolean(config.maintenanceMode?.enabled)}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  maintenanceMode: {
+                    ...(config.maintenanceMode || {}),
+                    enabled: e.target.checked,
+                  },
+                })
+              }
+            />
+            Maintenance Mode Active
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            value={config.maintenanceMode?.title || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                maintenanceMode: {
+                  ...(config.maintenanceMode || {}),
+                  title: e.target.value,
+                },
+              })
+            }
+            placeholder="Maintenance heading (e.g. Store Under Maintenance)"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary"
+          />
+          <input
+            value={config.maintenanceMode?.message || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                maintenanceMode: {
+                  ...(config.maintenanceMode || {}),
+                  message: e.target.value,
+                },
+              })
+            }
+            placeholder="Message shown to visitors while site is under maintenance"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-4 border-t border-glass-border pt-3 text-xs font-semibold text-primary">
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={config.comingSoonPlatforms?.xbox !== false}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  comingSoonPlatforms: {
+                    ...(config.comingSoonPlatforms || {}),
+                    xbox: e.target.checked,
+                  },
+                })
+              }
+            />
+            Show &ldquo;Coming Soon&rdquo; for Xbox
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={config.comingSoonPlatforms?.subscriptions !== false}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  comingSoonPlatforms: {
+                    ...(config.comingSoonPlatforms || {}),
+                    subscriptions: e.target.checked,
+                  },
+                })
+              }
+            />
+            Show &ldquo;Coming Soon&rdquo; for Subscriptions
+          </label>
+        </div>
+      </section>
+
+      {/* Running Offer Display Banner */}
+      <section className="space-y-4 rounded-2xl border border-glass-border bg-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-bold text-primary">
+              Running Offer Display
+            </h2>
+            <p className="text-xs text-secondary">
+              Highlight an active store-wide offer banner on the homepage for
+              customers.
+            </p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-primary">
+            <input
+              type="checkbox"
+              checked={Boolean(config.offerDisplay?.enabled)}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  offerDisplay: {
+                    ...(config.offerDisplay || {}),
+                    enabled: e.target.checked,
+                  },
+                })
+              }
+            />
+            Show Offer Display
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <input
+            value={config.offerDisplay?.badge || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                offerDisplay: {
+                  ...(config.offerDisplay || {}),
+                  badge: e.target.value,
+                },
+              })
+            }
+            placeholder="Badge (e.g. LIMITED OFFER)"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+          />
+          <input
+            value={config.offerDisplay?.discountText || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                offerDisplay: {
+                  ...(config.offerDisplay || {}),
+                  discountText: e.target.value,
+                },
+              })
+            }
+            placeholder="Highlight (e.g. UP TO 30% OFF)"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+          />
+          <input
+            value={config.offerDisplay?.title || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                offerDisplay: {
+                  ...(config.offerDisplay || {}),
+                  title: e.target.value,
+                },
+              })
+            }
+            placeholder="Offer Title (e.g. Saffron Weekend Sale)"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none sm:col-span-2"
+          />
+          <input
+            value={config.offerDisplay?.description || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                offerDisplay: {
+                  ...(config.offerDisplay || {}),
+                  description: e.target.value,
+                },
+              })
+            }
+            placeholder="Short offer description"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none sm:col-span-2"
+          />
+          <input
+            value={config.offerDisplay?.ctaLabel || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                offerDisplay: {
+                  ...(config.offerDisplay || {}),
+                  ctaLabel: e.target.value,
+                },
+              })
+            }
+            placeholder="Button text (e.g. Grab Offer)"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+          />
+          <input
+            value={config.offerDisplay?.ctaHref || ""}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                offerDisplay: {
+                  ...(config.offerDisplay || {}),
+                  ctaHref: e.target.value,
+                },
+              })
+            }
+            placeholder="Button link (e.g. /explore?discounted=true)"
+            className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+          />
+        </div>
+      </section>
+
+      {/* Festival Effects (Site-Wide) */}
+      <section className="space-y-4 rounded-2xl border border-glass-border bg-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-primary">
+              <Sparkles className="h-5 w-5 text-accent" />
+              Festival Effects (Whole Website)
+            </h2>
+            <p className="text-xs text-secondary">
+              Toggle site-wide festival effects (Christmas snowfall, New Year
+              fireworks &amp; sprinkles, Holi click balloons, Diwali diyas &amp;
+              firecrackers) with an optional gift coupon popup.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+              Active Festival Theme
+            </label>
+            <select
+              value={config.festivalEffects?.theme || "none"}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  festivalEffects: {
+                    ...(config.festivalEffects || {}),
+                    theme: e.target.value,
+                  },
+                })
+              }
+              className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+            >
+              <option value="none">Off (Normal Storefront)</option>
+              <option value="christmas">Christmas (Snowfall)</option>
+              <option value="new_year">New Year (Firecrackers &amp; Sprinklers)</option>
+              <option value="holi">Holi (Click-to-Burst Balloons &amp; Colors)</option>
+              <option value="diwali">Diwali (Firecrackers &amp; Matchstick Diyas)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+              Effect Intensity
+            </label>
+            <select
+              value={config.festivalEffects?.intensity || "festive"}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  festivalEffects: {
+                    ...(config.festivalEffects || {}),
+                    intensity: e.target.value,
+                  },
+                })
+              }
+              className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+            >
+              <option value="subtle">Subtle (Lightest)</option>
+              <option value="festive">Festive (Recommended)</option>
+              <option value="celebration">Celebration (High)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+              Festival Gift Mode (Select Only One)
+            </label>
+            <select
+              value={config.festivalEffects?.giftMode || "none"}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  festivalEffects: {
+                    ...(config.festivalEffects || {}),
+                    giftMode: e.target.value,
+                    giftEnabled: e.target.value !== "none",
+                  },
+                })
+              }
+              className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+            >
+              <option value="none">Off (No Gift Popup)</option>
+              <option value="admin_coupon">Admin Fixed Coupon</option>
+              <option value="random_gift">Random Gift per User (Random % &amp; Random Games)</option>
+            </select>
+          </div>
+
+          {config.festivalEffects?.giftMode === "admin_coupon" && (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+                  Admin Gift Coupon Code
+                </label>
+                <input
+                  value={config.festivalEffects?.giftCouponCode || ""}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      festivalEffects: {
+                        ...(config.festivalEffects || {}),
+                        giftCouponCode: e.target.value.toUpperCase(),
+                      },
+                    })
+                  }
+                  placeholder="e.g. XMAS20 or DIWALI15"
+                  className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm uppercase text-primary focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+                  New Code %
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={config.festivalEffects?.adminCouponDiscountPercent ?? 15}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      festivalEffects: {
+                        ...(config.festivalEffects || {}),
+                        adminCouponDiscountPercent: Number(e.target.value) || 15,
+                      },
+                    })
+                  }
+                  title="Discount % used if this code is created automatically in Master Coupons"
+                  className="w-full rounded-lg border border-glass-border bg-background px-2.5 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {config.festivalEffects?.giftMode === "random_gift" && (
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                  Min %
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={80}
+                  value={config.festivalEffects?.randomMinPercent ?? 10}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      festivalEffects: {
+                        ...(config.festivalEffects || {}),
+                        randomMinPercent: Number(e.target.value) || 10,
+                      },
+                    })
+                  }
+                  className="w-full rounded-lg border border-glass-border bg-background px-2.5 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                  Max %
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={90}
+                  value={config.festivalEffects?.randomMaxPercent ?? 30}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      festivalEffects: {
+                        ...(config.festivalEffects || {}),
+                        randomMaxPercent: Number(e.target.value) || 30,
+                      },
+                    })
+                  }
+                  className="w-full rounded-lg border border-glass-border bg-background px-2.5 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                  Games
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={config.festivalEffects?.randomGameCount ?? 3}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      festivalEffects: {
+                        ...(config.festivalEffects || {}),
+                        randomGameCount: Number(e.target.value) || 3,
+                      },
+                    })
+                  }
+                  className="w-full rounded-lg border border-glass-border bg-background px-2.5 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+              Gift Button / Title Label
+            </label>
+            <input
+              value={config.festivalEffects?.giftLabel || ""}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  festivalEffects: {
+                    ...(config.festivalEffects || {}),
+                    giftLabel: e.target.value,
+                  },
+                })
+              }
+              placeholder="e.g. Santa's 20% OFF Gift"
+              className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-secondary">
+              Custom Festival Greeting (Optional)
+            </label>
+            <input
+              value={config.festivalEffects?.greetingText || ""}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  festivalEffects: {
+                    ...(config.festivalEffects || {}),
+                    greetingText: e.target.value,
+                  },
+                })
+              }
+              placeholder="Custom message shown inside the festival gift popup"
+              className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
+            />
+          </div>
+        </div>
+      </section>
 
       {/* Announcement Strip */}
       <section className="space-y-4 rounded-2xl border border-glass-border bg-card p-6">
@@ -288,16 +749,81 @@ export default function AdminCampaignsPage() {
                   placeholder="Short description"
                   className="rounded-lg border border-glass-border bg-card px-3 py-2 text-sm text-primary sm:col-span-2"
                 />
-                <input
-                  value={slide.imageUrl || ""}
-                  onChange={(e) => {
-                    const next = [...config.heroSlides];
-                    next[idx] = { ...next[idx], imageUrl: e.target.value };
-                    setConfig({ ...config, heroSlides: next });
-                  }}
-                  placeholder="Landscape banner image URL (https://...)"
-                  className="rounded-lg border border-glass-border bg-card px-3 py-2 text-sm text-primary sm:col-span-2"
-                />
+                <div className="sm:col-span-2 rounded-lg border border-glass-border bg-card p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-secondary">
+                      Landscape Banner Image (Cloudinary)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {slide.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...config.heroSlides];
+                            next[idx] = { ...next[idx], imageUrl: "" };
+                            setConfig({ ...config, heroSlides: next });
+                          }}
+                          className="cursor-pointer rounded border border-red-500/40 px-2 py-1 text-xs text-red-400 hover:bg-red-500/10"
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-hover">
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingSlideIdx === idx
+                          ? "Uploading..."
+                          : slide.imageUrl
+                            ? "Replace Banner"
+                            : "Upload Banner"}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={uploadingSlideIdx === idx}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (!file) return;
+                            setUploadingSlideIdx(idx);
+                            setError("");
+                            setMessage("");
+                            try {
+                              const secureUrl =
+                                await uploadAdminImageToCloudinary(
+                                  file,
+                                  firebaseUser
+                                );
+                              const next = [...config.heroSlides];
+                              next[idx] = {
+                                ...next[idx],
+                                imageUrl: secureUrl,
+                              };
+                              setConfig({ ...config, heroSlides: next });
+                              setMessage("Banner uploaded to Cloudinary.");
+                            } catch (err) {
+                              setError(
+                                err?.message || "Cloudinary upload failed."
+                              );
+                            } finally {
+                              setUploadingSlideIdx(null);
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  {slide.imageUrl ? (
+                    <img
+                      src={slide.imageUrl}
+                      alt={slide.title || `Hero slide ${idx + 1}`}
+                      className="mt-2 h-28 w-full rounded-md object-cover border border-glass-border"
+                    />
+                  ) : (
+                    <p className="mt-2 text-xs text-secondary">
+                      No banner uploaded yet. Upload a JPG, PNG, or WebP image (max 5 MB).
+                    </p>
+                  )}
+                </div>
                 <input
                   value={slide.ctaLabel || ""}
                   onChange={(e) => {

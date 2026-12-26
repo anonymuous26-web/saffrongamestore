@@ -117,13 +117,18 @@ router.get("/", async (req, res) => {
       }
       const serialized = serializeFirestoreValue(data);
       const hasFulfillment = Boolean(
-        serialized?.fulfillment?.instructions || serialized?.fulfillment?.accessCode
+        serialized?.fulfillment?.instructions ||
+          serialized?.fulfillment?.accessCode ||
+          serialized?.fulfillment?.accountPassword ||
+          serialized?.fulfillment?.otp
       );
+      const currentOtp = serialized?.fulfillment?.otp || "";
       delete serialized.fulfillment;
       orders.push({
         id: doc.id,
         ...serialized,
         hasFulfillment,
+        currentOtp,
       });
     });
 
@@ -228,7 +233,7 @@ router.get("/export", async (req, res) => {
     });
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "Nexus Gaming Admin";
+    workbook.creator = "Saffron Game Store Admin";
     workbook.created = new Date();
 
     const sheet = workbook.addWorksheet("Orders & Sales");
@@ -291,7 +296,7 @@ router.get("/export", async (req, res) => {
     );
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="nexus-orders-${todayStr}.xlsx"`
+      `attachment; filename="saffron-orders-${todayStr}.xlsx"`
     );
     return res.send(Buffer.from(buffer));
   } catch (error) {
@@ -343,6 +348,12 @@ router.patch("/:orderId", async (req, res) => {
           accessCode: String(rawFulfillment.accessCode || "")
             .trim()
             .slice(0, 500),
+          accountPassword: String(rawFulfillment.accountPassword || "")
+            .trim()
+            .slice(0, 300),
+          otp: String(rawFulfillment.otp || "")
+            .trim()
+            .slice(0, 60),
           notes: String(rawFulfillment.notes || "").trim().slice(0, 500),
           deliveredAt: Date.now(),
         }
@@ -407,6 +418,8 @@ router.patch("/:orderId", async (req, res) => {
         fulfillmentPayload &&
         (fulfillmentPayload.instructions ||
           fulfillmentPayload.accessCode ||
+          fulfillmentPayload.accountPassword ||
+          fulfillmentPayload.otp ||
           fulfillmentPayload.notes)
       ) {
         updatePayload.fulfillment = fulfillmentPayload;
@@ -450,6 +463,58 @@ router.patch("/:orderId", async (req, res) => {
     }
     console.error("Admin order status update failed:", error);
     return res.status(500).json({ error: "Could not update order status." });
+  }
+});
+
+// PATCH /api/admin/orders/:orderId/otp
+// Updates ONLY the OTP field in fulfillment on verified orders so new OTPs can
+// be sent without altering Account ID, Password, or Setup Instructions.
+router.patch("/:orderId/otp", async (req, res) => {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+  const { orderId } = req.params;
+  if (!orderId || orderId.includes("/")) {
+    return res.status(400).json({ error: "Invalid order reference." });
+  }
+
+  const otp = String(req.body?.otp || "").trim().slice(0, 60);
+  if (!otp) {
+    return res.status(400).json({ error: "Please enter an OTP value." });
+  }
+
+  const ref = adminDb.collection("orders").doc(orderId);
+  try {
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: "Order not found." });
+    }
+    const order = snap.data() || {};
+    if (order.paymentStatus !== "verified" && order.status !== "Verified") {
+      return res
+        .status(409)
+        .json({ error: "OTP can only be updated on verified orders." });
+    }
+
+    await ref.update({
+      "fulfillment.otp": otp,
+      "fulfillment.otpUpdatedAt": Date.now(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    await recordAdminAudit({
+      adminUid: auth.user.uid,
+      adminEmail: auth.user.email,
+      action: "update_order_otp",
+      targetType: "order",
+      targetId: orderId,
+      summary: `Updated delivery OTP for order ${orderId}`,
+    });
+
+    return res.json({ ok: true, orderId, otp });
+  } catch (error) {
+    console.error("Failed to update order OTP:", error);
+    return res.status(500).json({ error: "Could not update order OTP." });
   }
 });
 

@@ -122,6 +122,9 @@ service cloud.firestore {
     match /adminAuditLogs/{id} {
       allow read, write: if false;
     }
+    match /inventoryLedger/{id} {
+      allow read, write: if false;
+    }
     match /idempotencyKeys/{id} {
       allow read, write: if false;
     }

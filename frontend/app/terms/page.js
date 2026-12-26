@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "Terms of Service | Nexus Gaming Marketplace",
+  title: "Terms of Service | Saffron Game Store",
   description:
-    "Terms, 18+ eligibility, DPDP consent, and UPI verification rules for Nexus Gaming Marketplace.",
+    "Terms, 18+ eligibility, DPDP consent, and UPI verification rules for Saffron Game Store.",
 };
 
 export default function TermsPage() {
@@ -26,7 +26,7 @@ export default function TermsPage() {
               1. 18+ Age Eligibility &amp; Acceptance
             </h2>
             <p>
-              By accessing Nexus Gaming Marketplace or placing an order, you
+              By accessing Saffron Game Store or placing an order, you
               confirm that you are at least <strong>18 years old</strong> (or
               have verifiable parent/guardian consent) and agree to these Terms,
               our{" "}
@@ -90,7 +90,7 @@ export default function TermsPage() {
               5. Grievance Officer &amp; Support Timings
             </h2>
             <p>
-              <strong>Grievance Officer:</strong> Nexus Gaming Marketplace
+              <strong>Grievance Officer:</strong> Saffron Game Store
               <br />
               <strong>Timings:</strong> Monday – Saturday, 10:00 AM – 7:00 PM
               IST (excluding public holidays)

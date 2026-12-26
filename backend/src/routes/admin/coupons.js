@@ -106,13 +106,18 @@ async function migrateLegacyCoupons() {
     }
   }
 
-  for (const item of legacy) {
-    if (!/^[A-Z0-9_-]{3,30}$/.test(item.code)) continue;
-    const reference = coupons().doc(item.code);
-    await adminDb.runTransaction(async (transaction) => {
-      const existing = await transaction.get(reference);
-      if (!existing.exists) {
-        transaction.create(reference, {
+  const validLegacy = legacy.filter((item) =>
+    /^[A-Z0-9_-]{3,30}$/.test(item.code)
+  );
+  if (validLegacy.length > 0) {
+    const refs = validLegacy.map((item) => coupons().doc(item.code));
+    const existingSnaps = await adminDb.getAll(...refs);
+    const batch = adminDb.batch();
+    let writeCount = 0;
+
+    validLegacy.forEach((item, idx) => {
+      if (!existingSnaps[idx]?.exists) {
+        batch.create(refs[idx], {
           code: item.code,
           discountType: "percent",
           discountPercent: item.discountPercent,
@@ -124,8 +129,13 @@ async function migrateLegacyCoupons() {
           updatedAt: FieldValue.serverTimestamp(),
           migratedFrom: "legacy-config",
         });
+        writeCount += 1;
       }
     });
+
+    if (writeCount > 0) {
+      await batch.commit();
+    }
   }
 }
 

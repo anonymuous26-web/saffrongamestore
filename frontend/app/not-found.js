@@ -3,7 +3,7 @@ import { Compass, Gamepad2, Home } from "lucide-react";
 
 export const metadata = {
   title: "Page Not Found (404)",
-  description: "The page you requested could not be found on Nexus Gaming Marketplace.",
+  description: "The page you requested could not be found on Saffron Game Store.",
 };
 
 export default function NotFound() {

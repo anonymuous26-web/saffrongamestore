@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "Privacy Policy (DPDP Act 2023) | Nexus Gaming Marketplace",
+  title: "Privacy Policy (DPDP Act 2023) | Saffron Game Store",
   description:
-    "DPDP Act 2023 compliant privacy policy for Nexus Gaming Marketplace.",
+    "DPDP Act 2023 compliant privacy policy for Saffron Game Store.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -25,7 +25,7 @@ export default function PrivacyPolicyPage() {
               1. Data Fiduciary &amp; Purpose Limitation
             </h2>
             <p>
-              <strong>Nexus Gaming Marketplace</strong> acts as the Data
+              <strong>Saffron Game Store</strong> acts as the Data
               Fiduciary for personal data collected on this platform. We collect
               only the minimum data strictly necessary: your Google account
               display name, email address, Firebase user ID, order line items,

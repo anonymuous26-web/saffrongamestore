@@ -53,7 +53,22 @@ export async function restoreOrderStockInTx(tx, order) {
     const patch = {};
     const addQty = gameIncrements.get(gId) || 0;
     if (addQty > 0 && data.stockCount != null && data.stockCount !== "") {
-      patch.stockCount = Number(data.stockCount) + addQty;
+      const prev = Number(data.stockCount);
+      patch.stockCount = prev + addQty;
+      tx.set(adminDb.collection("inventoryLedger").doc(), {
+        gameId: gId,
+        variantId: null,
+        variantLabel: "Standard",
+        title: data.title || "Game",
+        platform: data.platform || "PC",
+        previousStock: prev,
+        newStock: prev + addQty,
+        delta: addQty,
+        reason: `Stock restored (${order.orderId || order.id || "order"})`,
+        adminUid: null,
+        adminEmail: "system",
+        createdAt: FieldValue.serverTimestamp(),
+      });
     }
 
     if (Array.isArray(data.variants)) {
@@ -62,7 +77,22 @@ export async function restoreOrderStockInTx(tx, order) {
         const vAdd = variantIncrements.get(`${gId}::${v.id}`) || 0;
         if (vAdd > 0 && v.stockCount != null && v.stockCount !== "") {
           touched = true;
-          return { ...v, stockCount: Number(v.stockCount) + vAdd };
+          const prev = Number(v.stockCount);
+          tx.set(adminDb.collection("inventoryLedger").doc(), {
+            gameId: gId,
+            variantId: v.id,
+            variantLabel: v.label || v.edition || v.id,
+            title: data.title || "Game",
+            platform: data.platform || "PC",
+            previousStock: prev,
+            newStock: prev + vAdd,
+            delta: vAdd,
+            reason: `Stock restored (${order.orderId || order.id || "order"})`,
+            adminUid: null,
+            adminEmail: "system",
+            createdAt: FieldValue.serverTimestamp(),
+          });
+          return { ...v, stockCount: prev + vAdd };
         }
         return v;
       });

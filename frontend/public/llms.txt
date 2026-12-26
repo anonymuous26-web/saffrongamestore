@@ -1,4 +1,4 @@
-# Nexus Gaming Marketplace
+# Saffron Game Store
 
 > Digital PC, PlayStation, Xbox, and subscription game store in India with INR pricing, manual UPI verification, and order-linked support.
 

@@ -6,7 +6,8 @@ import { Gamepad2, MessageCircle, ShieldCheck } from "lucide-react";
 import { openCookiePreferences } from "@/components/ConsentBanner";
 
 const WHATSAPP_NUMBER =
-  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916206648687";
+  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916283289121";
+const SECONDARY_WHATSAPP_NUMBER = "917982456285";
 
 export default function Footer() {
   const pathname = usePathname();
@@ -27,7 +28,7 @@ export default function Footer() {
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
                 <Gamepad2 className="h-4 w-4" />
               </span>
-              NEXUS<span className="text-accent">.</span>
+              SAFFRON<span className="text-accent">STORE</span>
             </Link>
             <p className="max-w-md text-sm leading-6 text-secondary">
               Digital PC and console game editions with transparent pricing,
@@ -134,7 +135,18 @@ export default function Footer() {
                   className="inline-flex items-center gap-1.5 font-medium text-success transition hover:opacity-85"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  WhatsApp Support
+                  WhatsApp Support #1
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`https://wa.me/${SECONDARY_WHATSAPP_NUMBER}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-medium text-success transition hover:opacity-85"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  WhatsApp Support #2
                 </a>
               </li>
             </ul>

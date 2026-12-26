@@ -31,7 +31,8 @@ import {
 import { db } from "@/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
-import { matchesGameSearch } from "@/lib/searchMatch";
+import { fetchJsonDeduped } from "@/lib/api";
+import { matchesGameSearch, scoreGameSearch } from "@/lib/searchMatch";
 
 const THEME_KEY = "nexus-theme";
 
@@ -75,6 +76,7 @@ export default function Navbar() {
   const [searchText, setSearchText] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [catalogCache, setCatalogCache] = useState([]);
+  const [remoteSuggestions, setRemoteSuggestions] = useState(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
 
@@ -108,14 +110,19 @@ export default function Navbar() {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  // Lazy load catalog for search suggestions on first focus
+  // Lazy load catalog fallback for search suggestions on first focus
   const ensureCatalogLoaded = useCallback(async () => {
     if (catalogCache.length > 0) return;
     try {
+      const apiData = await fetchJsonDeduped("/api/games?limit=48");
+      if (Array.isArray(apiData?.games) && apiData.games.length > 0) {
+        setCatalogCache(apiData.games);
+        return;
+      }
       const q = query(
         collection(db, "games"),
         orderBy("createdAt", "desc"),
-        limit(80)
+        limit(150)
       );
       const snap = await getDocs(q);
       const list = snap.docs
@@ -125,12 +132,41 @@ export default function Navbar() {
     } catch {}
   }, [catalogCache.length]);
 
+  useEffect(() => {
+    let active = true;
+    if (!debouncedQuery || debouncedQuery.length < 1) {
+      setRemoteSuggestions(null);
+      return;
+    }
+
+    fetchJsonDeduped(
+      `/api/games?q=${encodeURIComponent(debouncedQuery)}&limit=8`
+    ).then((data) => {
+      if (!active) return;
+      if (Array.isArray(data?.games)) {
+        setRemoteSuggestions(data.games);
+      } else {
+        setRemoteSuggestions(null);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [debouncedQuery]);
+
   const suggestions = useMemo(() => {
     if (!debouncedQuery || debouncedQuery.length < 1) return [];
+    if (Array.isArray(remoteSuggestions)) {
+      return remoteSuggestions.slice(0, 6);
+    }
     return catalogCache
-      .filter((g) => matchesGameSearch(g, debouncedQuery))
-      .slice(0, 6);
-  }, [catalogCache, debouncedQuery]);
+      .map((g) => ({ g, score: scoreGameSearch(g, debouncedQuery) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((item) => item.g);
+  }, [catalogCache, debouncedQuery, remoteSuggestions]);
 
   useEffect(() => {
     function handleOutside(e) {
@@ -207,16 +243,16 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-glass-border bg-header/95 backdrop-blur-md">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-3">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+        <div className="flex h-16 items-center justify-between gap-2 sm:gap-3">
           {/* Left: Mobile trigger + Wordmark + Platform Links */}
-          <div className="flex items-center gap-3 lg:gap-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-6">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-glass-border bg-card text-primary transition hover:border-accent lg:hidden"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-glass-border bg-card text-primary transition hover:border-accent sm:h-10 sm:w-10 lg:hidden"
             >
               {mobileMenuOpen ? (
                 <X className="h-5 w-5" />
@@ -227,13 +263,13 @@ export default function Navbar() {
 
             <Link
               href="/"
-              className="flex shrink-0 items-center gap-2.5 text-lg font-extrabold tracking-tight text-primary"
+              className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm font-extrabold tracking-tight text-primary sm:gap-2.5 sm:text-lg"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-white">
-                <Gamepad2 className="h-5 w-5" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white sm:h-9 sm:w-9">
+                <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>
-              <span>
-                NEXUS<span className="text-accent">.</span>
+              <span className="truncate">
+                SAFFRON<span className="text-accent">STORE</span>
               </span>
             </Link>
 
@@ -342,20 +378,20 @@ export default function Navbar() {
           </div>
 
           {/* Right: Theme, Wishlist, Cart, Account */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
               title={`Switch to ${isDark ? "light" : "dark"} mode`}
-              className="flex h-9 items-center gap-1.5 rounded-lg border border-glass-border bg-card px-2.5 text-xs font-semibold text-primary transition hover:border-accent"
+              className="hidden h-9 items-center gap-1.5 rounded-lg border border-glass-border bg-card px-2.5 text-xs font-semibold text-primary transition hover:border-accent sm:flex"
             >
               {isDark ? (
                 <Moon className="h-4 w-4 text-accent" />
               ) : (
                 <Sun className="h-4 w-4 text-accent" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline">
                 {isDark ? "Dark" : "Light"}
               </span>
             </button>
@@ -363,7 +399,7 @@ export default function Navbar() {
             <Link
               href="/wishlist"
               aria-label="Wishlist"
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-glass-border bg-card text-secondary transition hover:border-accent hover:text-primary"
+              className="relative hidden h-9 w-9 items-center justify-center rounded-lg border border-glass-border bg-card text-secondary transition hover:border-accent hover:text-primary sm:flex"
             >
               <Heart className="h-4 w-4" />
               {wishlistCount > 0 && (
@@ -416,7 +452,7 @@ export default function Navbar() {
                 {profileOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-xl border border-glass-border bg-card py-1.5 shadow-2xl"
+                    className="absolute right-0 top-full z-50 mt-2 w-56 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-glass-border bg-card py-1.5 shadow-2xl"
                   >
                     <div className="border-b border-glass-border px-3.5 py-2">
                       <p className="truncate text-sm font-semibold text-primary">
@@ -477,7 +513,7 @@ export default function Navbar() {
                 type="button"
                 onClick={handleLogin}
                 disabled={authBusy || loading}
-                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-60"
+                className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-accent px-2.5 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-60 sm:px-3.5"
               >
                 {authBusy ? (
                   <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -523,11 +559,28 @@ export default function Navbar() {
               My Orders
             </Link>
             <Link
+              href="/wishlist"
+              className="rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
+            >
+              Wishlist {wishlistCount > 0 ? `(${wishlistCount})` : ""}
+            </Link>
+            <Link
               href="/support"
               className="rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
             >
               FAQs &amp; Support
             </Link>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex items-center justify-between rounded-lg border border-glass-border bg-card px-3 py-2.5 text-sm font-medium text-primary transition hover:border-accent"
+            >
+              <span>Theme</span>
+              <span className="flex items-center gap-1 text-xs text-accent">
+                {isDark ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                {isDark ? "Dark" : "Light"}
+              </span>
+            </button>
             {isAdmin && (
               <Link
                 href="/admin"

@@ -31,6 +31,14 @@ router.get("/", async (req, res) => {
       ? serializeFirestoreValue(legacySnap.data())
       : {};
 
+    const sfFestival = sf.festivalEffects || {};
+    const rawGiftMode = sfFestival.giftMode;
+    const giftMode = ["none", "admin_coupon", "random_gift"].includes(rawGiftMode)
+      ? rawGiftMode
+      : sfFestival.giftEnabled && sfFestival.giftCouponCode
+        ? "admin_coupon"
+        : "none";
+
     return res.json({
       config: {
         announcement: {
@@ -40,6 +48,43 @@ router.get("/", async (req, res) => {
             sf.announcement?.couponCode || legacy.promoCode || "",
           startsAt: sf.announcement?.startsAt || "",
           endsAt: sf.announcement?.endsAt || "",
+        },
+        festivalEffects: {
+          theme: String(sfFestival.theme || "none"),
+          intensity: String(sfFestival.intensity || "festive"),
+          giftMode,
+          giftEnabled: giftMode !== "none",
+          giftCouponCode: String(sfFestival.giftCouponCode || ""),
+          adminCouponDiscountPercent:
+            Number(sfFestival.adminCouponDiscountPercent) || 15,
+          giftLabel: String(sfFestival.giftLabel || ""),
+          greetingText: String(sfFestival.greetingText || ""),
+          randomMinPercent: Number(sfFestival.randomMinPercent) || 10,
+          randomMaxPercent: Number(sfFestival.randomMaxPercent) || 30,
+          randomGameCount: Number(sfFestival.randomGameCount) || 3,
+        },
+        offerDisplay: {
+          enabled: Boolean(sf.offerDisplay?.enabled),
+          badge: String(sf.offerDisplay?.badge || "LIMITED OFFER"),
+          title: String(sf.offerDisplay?.title || ""),
+          description: String(sf.offerDisplay?.description || ""),
+          discountText: String(sf.offerDisplay?.discountText || ""),
+          ctaLabel: String(sf.offerDisplay?.ctaLabel || "Explore Offers"),
+          ctaHref: String(sf.offerDisplay?.ctaHref || "/explore?discounted=true"),
+        },
+        maintenanceMode: {
+          enabled: Boolean(sf.maintenanceMode?.enabled),
+          title: String(
+            sf.maintenanceMode?.title || "Store Under Maintenance"
+          ),
+          message: String(
+            sf.maintenanceMode?.message ||
+              "We are currently performing scheduled maintenance. Please check back shortly."
+          ),
+        },
+        comingSoonPlatforms: {
+          xbox: sf.comingSoonPlatforms?.xbox !== false,
+          subscriptions: sf.comingSoonPlatforms?.subscriptions !== false,
         },
         heroSlides: Array.isArray(sf.heroSlides) ? sf.heroSlides : [],
         sideTiles: Array.isArray(sf.sideTiles) ? sf.sideTiles : [],
@@ -177,6 +222,124 @@ router.put("/", async (req, res) => {
         question: String(f?.question || "").trim().slice(0, 200),
         answer: String(f?.answer || "").trim().slice(0, 1000),
       }));
+    }
+
+    if (body.festivalEffects && typeof body.festivalEffects === "object") {
+      const allowedFestivals = new Set([
+        "none",
+        "christmas",
+        "new_year",
+        "diwali",
+        "holi",
+      ]);
+      const allowedIntensities = new Set(["subtle", "festive", "celebration"]);
+      const allowedGiftModes = new Set(["none", "admin_coupon", "random_gift"]);
+      const fe = body.festivalEffects;
+      const giftMode = allowedGiftModes.has(fe.giftMode)
+        ? fe.giftMode
+        : fe.giftEnabled
+          ? "admin_coupon"
+          : "none";
+      const minPct = Math.max(5, Math.min(80, Number(fe.randomMinPercent) || 10));
+      const maxPct = Math.max(minPct, Math.min(90, Number(fe.randomMaxPercent) || 30));
+      const gameCount = Math.max(1, Math.min(5, Number(fe.randomGameCount) || 3));
+      const adminCouponDiscountPercent = Math.max(
+        1,
+        Math.min(99, Number(fe.adminCouponDiscountPercent) || 15)
+      );
+      const giftCouponCode =
+        giftMode === "admin_coupon"
+          ? String(fe.giftCouponCode || "").trim().toUpperCase().slice(0, 30)
+          : "";
+
+      payload.festivalEffects = {
+        theme: allowedFestivals.has(fe.theme) ? fe.theme : "none",
+        intensity: allowedIntensities.has(fe.intensity)
+          ? fe.intensity
+          : "festive",
+        giftMode,
+        giftEnabled: giftMode !== "none",
+        giftCouponCode,
+        adminCouponDiscountPercent,
+        giftLabel: String(fe.giftLabel || "").trim().slice(0, 80),
+        greetingText: String(fe.greetingText || "").trim().slice(0, 140),
+        randomMinPercent: minPct,
+        randomMaxPercent: maxPct,
+        randomGameCount: gameCount,
+      };
+
+      // Ensure admin-created festival coupon exists in the Master Coupons collection
+      if (
+        giftMode === "admin_coupon" &&
+        /^[A-Z0-9_-]{3,30}$/.test(giftCouponCode)
+      ) {
+        const couponRef = adminDb.collection("coupons").doc(giftCouponCode);
+        const existingCoupon = await couponRef.get();
+        if (!existingCoupon.exists) {
+          await couponRef.set({
+            code: giftCouponCode,
+            discountType: "percent",
+            discountPercent: adminCouponDiscountPercent,
+            discountAmount: 0,
+            minOrderAmount: 0,
+            maxDiscountAmount: 0,
+            maxUsesTotal: 0,
+            usedCount: 0,
+            maxUsesPerUser: 1,
+            applicableGameIds: [],
+            applicablePlatforms: [],
+            isMaster: false,
+            isActive: true,
+            startsAt: null,
+            expiresAt: null,
+            lifetime: true,
+            source: "festival_admin",
+            festivalTheme: payload.festivalEffects.theme,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    if (body.offerDisplay && typeof body.offerDisplay === "object") {
+      const od = body.offerDisplay;
+      payload.offerDisplay = {
+        enabled: Boolean(od.enabled),
+        badge: String(od.badge || "LIMITED OFFER").trim().slice(0, 40),
+        title: String(od.title || "").trim().slice(0, 120),
+        description: String(od.description || "").trim().slice(0, 240),
+        discountText: String(od.discountText || "").trim().slice(0, 40),
+        ctaLabel: String(od.ctaLabel || "Explore Offers").trim().slice(0, 40),
+        ctaHref: String(od.ctaHref || "/explore?discounted=true").trim().slice(0, 200),
+      };
+    }
+
+    if (body.maintenanceMode && typeof body.maintenanceMode === "object") {
+      const mm = body.maintenanceMode;
+      payload.maintenanceMode = {
+        enabled: Boolean(mm.enabled),
+        title: String(mm.title || "Store Under Maintenance")
+          .trim()
+          .slice(0, 120),
+        message: String(
+          mm.message ||
+            "We are currently performing scheduled maintenance. Please check back shortly."
+        )
+          .trim()
+          .slice(0, 300),
+      };
+    }
+
+    if (
+      body.comingSoonPlatforms &&
+      typeof body.comingSoonPlatforms === "object"
+    ) {
+      const cs = body.comingSoonPlatforms;
+      payload.comingSoonPlatforms = {
+        xbox: cs.xbox !== false,
+        subscriptions: cs.subscriptions !== false,
+      };
     }
 
     await storefrontRef().set(payload, { merge: true });

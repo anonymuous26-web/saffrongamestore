@@ -51,20 +51,30 @@ function pruneMemoryCache() {
 }
 
 export async function getCached(key) {
+  const entry = memoryCache.get(key);
+  if (entry) {
+    if (entry.expiresAt > Date.now()) {
+      return entry.value;
+    }
+    memoryCache.delete(key);
+  }
+
   if (redisClient && redisReady) {
     try {
       const raw = await redisClient.get(key);
-      if (raw !== null) return JSON.parse(raw);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        pruneMemoryCache();
+        memoryCache.set(key, {
+          value: parsed,
+          expiresAt: Date.now() + 30 * 1000,
+        });
+        return parsed;
+      }
     } catch {}
   }
 
-  const entry = memoryCache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    memoryCache.delete(key);
-    return null;
-  }
-  return entry.value;
+  return null;
 }
 
 export async function setCached(key, value, ttlSeconds = 60) {

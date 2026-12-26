@@ -730,23 +730,91 @@ export default function OrdersPage() {
                           <>
                             {fulfillmentMap[order.id].accessCode && (
                               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-glass-border bg-card p-2.5">
-                                <code className="break-all font-mono text-sm font-bold text-accent">
-                                  {fulfillmentMap[order.id].accessCode}
-                                </code>
+                                <div>
+                                  <p className="text-[10px] font-semibold uppercase tracking-wider text-secondary">
+                                    Account ID / Activation Code
+                                  </p>
+                                  <code className="break-all font-mono text-sm font-bold text-accent">
+                                    {fulfillmentMap[order.id].accessCode}
+                                  </code>
+                                </div>
                                 <button
                                   type="button"
                                   onClick={() => {
                                     navigator.clipboard?.writeText(
                                       fulfillmentMap[order.id].accessCode
                                     );
-                                    setCopiedKeyId(order.id);
+                                    setCopiedKeyId(`${order.id}-id`);
                                     setTimeout(() => setCopiedKeyId(""), 2000);
                                   }}
                                   className="inline-flex cursor-pointer items-center gap-1 rounded border border-glass-border px-2 py-1 text-xs text-primary hover:border-accent"
                                 >
                                   <Copy className="h-3 w-3" />
-                                  {copiedKeyId === order.id ? "Copied" : "Copy"}
+                                  {copiedKeyId === `${order.id}-id` ? "Copied" : "Copy"}
                                 </button>
+                              </div>
+                            )}
+                            {fulfillmentMap[order.id].accountPassword && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-glass-border bg-card p-2.5">
+                                <div>
+                                  <p className="text-[10px] font-semibold uppercase tracking-wider text-secondary">
+                                    Password
+                                  </p>
+                                  <code className="break-all font-mono text-sm font-bold text-primary">
+                                    {fulfillmentMap[order.id].accountPassword}
+                                  </code>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(
+                                      fulfillmentMap[order.id].accountPassword
+                                    );
+                                    setCopiedKeyId(`${order.id}-pw`);
+                                    setTimeout(() => setCopiedKeyId(""), 2000);
+                                  }}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-glass-border px-2 py-1 text-xs text-primary hover:border-accent"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                  {copiedKeyId === `${order.id}-pw` ? "Copied" : "Copy"}
+                                </button>
+                              </div>
+                            )}
+                            {fulfillmentMap[order.id].otp && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/40 bg-card p-2.5">
+                                <div>
+                                  <p className="text-[10px] font-semibold uppercase tracking-wider text-accent">
+                                    Latest OTP
+                                  </p>
+                                  <code className="break-all font-mono text-sm font-bold text-accent">
+                                    {fulfillmentMap[order.id].otp}
+                                  </code>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRevealFulfillment(order.id)}
+                                    disabled={fulfillmentBusyId === order.id}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-glass-border px-2 py-1 text-xs text-secondary hover:border-accent hover:text-primary disabled:opacity-50"
+                                  >
+                                    <RefreshCw className={`h-3 w-3 ${fulfillmentBusyId === order.id ? "animate-spin" : ""}`} />
+                                    Refresh
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard?.writeText(
+                                        fulfillmentMap[order.id].otp
+                                      );
+                                      setCopiedKeyId(`${order.id}-otp`);
+                                      setTimeout(() => setCopiedKeyId(""), 2000);
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-glass-border px-2 py-1 text-xs text-primary hover:border-accent"
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                    {copiedKeyId === `${order.id}-otp` ? "Copied" : "Copy"}
+                                  </button>
+                                </div>
                               </div>
                             )}
                             {fulfillmentMap[order.id].instructions && (

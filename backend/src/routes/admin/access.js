@@ -7,6 +7,7 @@ const router = express.Router();
 router.get("/access", async (req, res) => {
   try {
     const result = await requireAdmin(req);
+    if (res.headersSent) return;
 
     if (!result.ok) {
       return res
@@ -27,6 +28,7 @@ router.get("/access", async (req, res) => {
       });
   } catch (error) {
     console.error("Admin access endpoint failed:", error);
+    if (res.headersSent) return;
 
     return res
       .status(500)

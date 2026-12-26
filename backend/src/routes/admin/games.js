@@ -64,6 +64,11 @@ function cleanGame(input) {
   const platform = String(input.platform || "PC").trim().slice(0, 40);
   const edition = String(input.edition || "Standard").trim().slice(0, 60);
   const publisher = String(input.publisher || "").trim().slice(0, 80);
+  const rawYear = Number(input.releaseYear);
+  const releaseYear =
+    Number.isInteger(rawYear) && rawYear >= 1980 && rawYear <= 2035
+      ? rawYear
+      : null;
   const origPriceNum = Number(input.originalPrice);
   const originalPrice =
     Number.isFinite(origPriceNum) && origPriceNum > price
@@ -89,6 +94,7 @@ function cleanGame(input) {
     platform,
     edition,
     publisher,
+    releaseYear,
     price,
     originalPrice,
     stockCount,

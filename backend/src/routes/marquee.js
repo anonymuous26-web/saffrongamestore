@@ -21,7 +21,7 @@ router.get("/", async (_req, res) => {
       marqueeText:
         typeof data.marqueeText === "string" && data.marqueeText.trim()
           ? data.marqueeText.trim()
-          : "Welcome to Nexus Gaming!",
+          : "Welcome to Saffron Game Store!",
     };
 
     await setCached("marquee:public", payload, 60);

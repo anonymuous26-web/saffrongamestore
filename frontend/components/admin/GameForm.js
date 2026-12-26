@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl } from "@/lib/api";
+import { uploadAdminImageToCloudinary } from "@/lib/cloudinaryUpload";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -16,6 +17,7 @@ const EMPTY_FORM = {
   platform: "PC",
   edition: "Standard",
   publisher: "",
+  releaseYear: "",
   trailerUrl: "",
   deliveryTerms: "",
   requirements: "",
@@ -39,6 +41,7 @@ export default function GameForm({
 
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadingScreenshots, setUploadingScreenshots] = useState(false);
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [imagePreview, setImagePreview] = useState(null);
   const [error, setError] = useState("");
@@ -63,6 +66,10 @@ export default function GameForm({
         platform: game.platform || "PC",
         edition: game.edition || "Standard",
         publisher: game.publisher || "",
+        releaseYear:
+          game.releaseYear !== undefined && game.releaseYear !== null
+            ? String(game.releaseYear)
+            : "",
         trailerUrl: game.trailerUrl || "",
         deliveryTerms: game.deliveryTerms || "",
         requirements: game.requirements || "",
@@ -154,84 +161,9 @@ export default function GameForm({
     setSuccess("");
 
     try {
-      const token = await firebaseUser.getIdToken();
-
-      const signatureResponse = await fetch(
-        apiUrl("/api/admin/cloudinary-signature"),
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-          body: JSON.stringify({
-            size: file.size,
-            format: file.name.split(".").pop()?.toLowerCase(),
-          }),
-        }
-      );
-
-      const signature = await signatureResponse.json().catch(() => ({}));
-
-      if (!signatureResponse.ok) {
-        throw new Error(
-          signature.error || "Could not authorize the image upload."
-        );
-      }
-
-      const {
-        cloudName,
-        apiKey,
-        timestamp,
-        publicId,
-        signature: uploadSignature,
-      } = signature;
-
-      if (
-        !cloudName ||
-        !apiKey ||
-        !timestamp ||
-        !publicId ||
-        !uploadSignature
-      ) {
-        throw new Error("The upload authorization response is incomplete.");
-      }
-
-      const uploadBody = new FormData();
-      uploadBody.append("file", file);
-      uploadBody.append("api_key", apiKey);
-      uploadBody.append("timestamp", String(timestamp));
-      uploadBody.append("public_id", publicId);
-      uploadBody.append("signature", uploadSignature);
-
-      const uploadResponse = await fetch(
-        `https://api.cloudinary.com/v1_1/${encodeURIComponent(
-          cloudName
-        )}/image/upload`,
-        {
-          method: "POST",
-          body: uploadBody,
-        }
-      );
-
-      const uploaded = await uploadResponse.json().catch(() => ({}));
-
-      if (!uploadResponse.ok) {
-        throw new Error(
-          uploaded.error?.message || "Cloudinary image upload failed."
-        );
-      }
-
-      if (
-        typeof uploaded.secure_url !== "string" ||
-        !uploaded.secure_url.startsWith("https://res.cloudinary.com/")
-      ) {
-        throw new Error("Cloudinary returned an invalid image URL.");
-      }
-
-      updateField("imageUrl", uploaded.secure_url);
-      setImagePreview(uploaded.secure_url);
+      const secureUrl = await uploadAdminImageToCloudinary(file, firebaseUser);
+      updateField("imageUrl", secureUrl);
+      setImagePreview(secureUrl);
       setSuccess("Image uploaded successfully to Cloudinary.");
     } catch (uploadError) {
       console.error("Cloudinary upload error:", uploadError);
@@ -332,6 +264,9 @@ export default function GameForm({
         platform: formData.platform || "PC",
         edition: formData.edition || "Standard",
         publisher: formData.publisher.trim(),
+        releaseYear: formData.releaseYear
+          ? Number(formData.releaseYear)
+          : null,
         trailerUrl: formData.trailerUrl.trim(),
         deliveryTerms: formData.deliveryTerms.trim(),
         requirements: formData.requirements.trim(),
@@ -640,6 +575,18 @@ export default function GameForm({
                 className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
               />
             </div>
+            <div>
+              <label className="mb-1 block text-secondary">Release Year</label>
+              <input
+                type="number"
+                min={1980}
+                max={2035}
+                value={formData.releaseYear}
+                onChange={(e) => updateField("releaseYear", e.target.value)}
+                placeholder="e.g. 2025"
+                className="w-full rounded-lg border border-glass-border bg-card px-3 py-2 text-primary"
+              />
+            </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-secondary">
                 YouTube Trailer URL (optional)
@@ -675,16 +622,97 @@ export default function GameForm({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-secondary">
-                Screenshot URLs (one per line)
-              </label>
-              <textarea
-                rows={2}
-                value={formData.screenshotsText}
-                onChange={(e) => updateField("screenshotsText", e.target.value)}
-                placeholder="https://..."
-                className="w-full rounded-lg border border-glass-border bg-card p-2 text-primary"
-              />
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <label className="text-secondary">
+                  Game Screenshots (Cloudinary Upload)
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-glass-border bg-card px-3 py-1.5 text-xs font-semibold text-primary transition hover:border-accent">
+                  {uploadingScreenshots
+                    ? "Uploading screenshots..."
+                    : "Upload Screenshots"}
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingScreenshots}
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files || []);
+                      e.target.value = "";
+                      if (files.length === 0) return;
+                      setUploadingScreenshots(true);
+                      setError("");
+                      setSuccess("");
+                      try {
+                        const uploadedUrls = [];
+                        for (const file of files) {
+                          const url = await uploadAdminImageToCloudinary(
+                            file,
+                            firebaseUser
+                          );
+                          uploadedUrls.push(url);
+                        }
+                        const existing = formData.screenshotsText
+                          .split("\n")
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        updateField(
+                          "screenshotsText",
+                          [...existing, ...uploadedUrls].join("\n")
+                        );
+                        setSuccess(
+                          `${uploadedUrls.length} screenshot${uploadedUrls.length > 1 ? "s" : ""} uploaded to Cloudinary.`
+                        );
+                      } catch (err) {
+                        setError(
+                          err?.message || "Screenshot upload failed."
+                        );
+                      } finally {
+                        setUploadingScreenshots(false);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              {(() => {
+                const shots = formData.screenshotsText
+                  .split("\n")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                if (shots.length === 0) {
+                  return (
+                    <p className="rounded-lg border border-dashed border-glass-border p-3 text-xs text-secondary">
+                      No screenshots uploaded yet. Upload JPG, PNG, or WebP files (max 5 MB each).
+                    </p>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {shots.map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        className="relative overflow-hidden rounded-lg border border-glass-border bg-card"
+                      >
+                        <img
+                          src={url}
+                          alt={`Screenshot ${idx + 1}`}
+                          className="h-20 w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const remaining = shots.filter((_, i) => i !== idx);
+                            updateField("screenshotsText", remaining.join("\n"));
+                          }}
+                          className="w-full cursor-pointer bg-red-600/90 py-0.5 text-[11px] font-semibold text-white hover:bg-red-500"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

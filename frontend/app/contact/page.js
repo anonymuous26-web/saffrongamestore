@@ -2,13 +2,14 @@ import Link from "next/link";
 import { MessageCircle, Clock, ShieldCheck, Scale } from "lucide-react";
 
 export const metadata = {
-  title: "Contact & Grievance Officer | Nexus Gaming Marketplace",
+  title: "Contact & Grievance Officer | Saffron Game Store",
   description:
-    "Contact Nexus Gaming Marketplace support or reach our DPDP Act Grievance Officer.",
+    "Contact Saffron Game Store support or reach our DPDP Act Grievance Officer.",
 };
 
 const WHATSAPP_NUMBER =
-  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916206648687";
+  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916283289121";
+const SECONDARY_WHATSAPP_NUMBER = "917982456285";
 
 export default function ContactPage() {
   return (
@@ -36,17 +37,30 @@ export default function ContactPage() {
             <p className="mb-4 text-sm text-secondary">
               Fastest response for payment verification and order setup help.
             </p>
-            <a
-              href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-                "Hi Nexus Gaming, I need help with my order."
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-success px-4 py-2.5 text-sm font-bold text-black transition hover:opacity-90"
-            >
-              <MessageCircle className="h-4 w-4" />
-              Chat on WhatsApp (+{WHATSAPP_NUMBER})
-            </a>
+            <div className="flex flex-wrap gap-2.5">
+              <a
+                href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                  "Hi Saffron Game Store, I need help with my order."
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-success px-4 py-2.5 text-sm font-bold text-black transition hover:opacity-90"
+              >
+                <MessageCircle className="h-4 w-4" />
+                WhatsApp #1 (+{WHATSAPP_NUMBER})
+              </a>
+              <a
+                href={`https://wa.me/${SECONDARY_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                  "Hi Saffron Game Store, I need help with my order."
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-success/40 bg-success/15 px-4 py-2.5 text-sm font-bold text-success transition hover:bg-success/25"
+              >
+                <MessageCircle className="h-4 w-4" />
+                WhatsApp #2 (+{SECONDARY_WHATSAPP_NUMBER})
+              </a>
+            </div>
           </div>
 
           <div className="rounded-xl border border-glass-border bg-background p-6">
@@ -90,7 +104,7 @@ export default function ContactPage() {
             <div>
               <p>
                 <strong className="text-primary">Designation:</strong> Grievance
-                Officer, Nexus Gaming Marketplace
+                Officer, Saffron Game Store
               </p>
               <p className="mt-1">
                 <strong className="text-primary">Office Timings:</strong> Monday

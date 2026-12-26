@@ -5,6 +5,7 @@ import {
   normalizeCouponCode,
   roundMoney,
 } from "../lib/couponEngine.js";
+import { calculatePcCombo } from "../lib/pcCombo.js";
 
 const router = express.Router();
 
@@ -149,6 +150,7 @@ router.post("/validate", async (req, res) => {
       resolvedItems.push({
         gameId,
         platform,
+        unitPrice,
         quantity: qty,
         subtotal: roundMoney(unitPrice * qty),
       });
@@ -157,6 +159,8 @@ router.post("/validate", async (req, res) => {
     const subtotal = roundMoney(
       resolvedItems.reduce((sum, it) => sum + it.subtotal, 0)
     );
+    const pcCombo = calculatePcCombo(resolvedItems);
+    const subtotalAfterCombo = roundMoney(subtotal - pcCombo.comboDiscount);
 
     const userRedemptionCount = redemptionDoc.exists
       ? Number(redemptionDoc.data()?.count) || 0
@@ -166,7 +170,7 @@ router.post("/validate", async (req, res) => {
       couponDoc,
       submittedCode: code,
       items: resolvedItems,
-      subtotal,
+      subtotal: subtotalAfterCombo,
       userRedemptionCount,
     });
 

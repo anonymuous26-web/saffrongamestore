@@ -4,9 +4,9 @@ import { useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Download, ExternalLink, CheckCircle2 } from "lucide-react";
 
-const DEFAULT_UPI_ID = process.env.NEXT_PUBLIC_UPI_ID || "";
+const DEFAULT_UPI_ID = process.env.NEXT_PUBLIC_UPI_ID || "9821153844@omni";
 const DEFAULT_MERCHANT =
-  process.env.NEXT_PUBLIC_MERCHANT_NAME || "Nexus Gaming";
+  process.env.NEXT_PUBLIC_MERCHANT_NAME || "Amay Pratap Singh";
 
 export function buildUpiLink({
   upiId = DEFAULT_UPI_ID,
@@ -30,9 +30,9 @@ export function buildUpiLink({
 
   if (transactionReference) {
     params.set("tr", String(transactionReference));
-    params.set("tn", `Nexus Gaming order ${transactionReference}`);
+    params.set("tn", `Saffron Game Store order ${transactionReference}`);
   } else {
-    params.set("tn", "Nexus Gaming order");
+    params.set("tn", "Saffron Game Store order");
   }
 
   return `upi://pay?${params.toString()}`;
@@ -143,7 +143,7 @@ export default function UpiQrBox({
         .replace(/[^a-zA-Z0-9_-]/g, "")
         .slice(0, 24);
       link.href = pngUrl;
-      link.download = `nexus-upi-qr-${safeRef || "order"}.png`;
+      link.download = `saffron-upi-qr-${safeRef || "order"}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

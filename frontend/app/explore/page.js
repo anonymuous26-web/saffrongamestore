@@ -22,7 +22,7 @@ import {
 
 import { db } from "@/firebase";
 import { useCart } from "@/contexts/CartContext";
-import { matchesGameSearch } from "@/lib/searchMatch";
+import { matchesGameSearch, scoreGameSearch } from "@/lib/searchMatch";
 import GameCard from "@/components/GameCard";
 import { fetchJsonDeduped } from "@/lib/api";
 
@@ -30,13 +30,23 @@ const PLATFORMS = ["all", "PC", "PlayStation", "Xbox", "Subscriptions"];
 const CATEGORIES = [
   "all",
   "Action",
-  "Adventure",
-  "RPG",
-  "Sports",
+  "Action RPG",
+  "Action-Adventure",
+  "Open-World Action",
+  "Open-World RPG",
+  "Survival Horror",
+  "FPS",
+  "JRPG",
+  "Fighting",
   "Racing",
+  "Sports",
+  "Roguelike",
   "Strategy",
   "Simulation",
-  "Indie",
+  "Platformer",
+  "Adventure",
+  "Survival",
+  "Puzzle",
 ];
 const PRICE_RANGES = [
   { value: "all", label: "All Prices" },
@@ -51,6 +61,14 @@ function ExploreContent() {
   const searchParams = useSearchParams();
 
   const [games, setGames] = useState([]);
+  const [comingSoonPlatforms, setComingSoonPlatforms] = useState({
+    xbox: true,
+    subscriptions: true,
+  });
+  const [searchResults, setSearchResults] = useState(null);
+  const [serverNextCursor, setServerNextCursor] = useState(null);
+  const [serverHasMore, setServerHasMore] = useState(false);
+  const [loadingMoreServer, setLoadingMoreServer] = useState(false);
   const [loading, setLoading] = useState(true);
   const [gamesError, setGamesError] = useState(false);
 
@@ -176,10 +194,18 @@ function ExploreContent() {
     setGamesError(false);
     let unsub = () => {};
 
-    fetchJsonDeduped("/api/games?limit=100").then((gamesData) => {
+    fetchJsonDeduped("/api/storefront").then((sf) => {
+      if (mounted && sf?.comingSoonPlatforms) {
+        setComingSoonPlatforms(sf.comingSoonPlatforms);
+      }
+    });
+
+    fetchJsonDeduped("/api/games?limit=48").then((gamesData) => {
       if (!mounted) return;
       if (Array.isArray(gamesData?.games)) {
         setGames(gamesData.games);
+        setServerNextCursor(gamesData.nextCursor || null);
+        setServerHasMore(Boolean(gamesData.hasMore));
         setLoading(false);
         setGamesError(false);
         return;
@@ -188,7 +214,7 @@ function ExploreContent() {
       const gamesQuery = query(
         collection(db, "games"),
         orderBy("createdAt", "desc"),
-        limit(120)
+        limit(150)
       );
 
       unsub = onSnapshot(
@@ -199,6 +225,8 @@ function ExploreContent() {
             .map((d) => ({ id: d.id, ...d.data() }))
             .filter((g) => g.draft !== true && g.hidden !== true);
           setGames(list);
+          setServerNextCursor(null);
+          setServerHasMore(false);
           setLoading(false);
           setGamesError(false);
         },
@@ -217,10 +245,51 @@ function ExploreContent() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const q = debouncedSearch.trim();
+    const hasFilter =
+      Boolean(q) ||
+      selectedPlatform !== "all" ||
+      selectedCategory !== "all" ||
+      featuredOnly;
+
+    if (!hasFilter) {
+      setSearchResults(null);
+      return;
+    }
+
+    const params = new URLSearchParams({ limit: "100" });
+    if (q) params.set("q", q);
+    if (selectedPlatform !== "all") params.set("platform", selectedPlatform);
+    if (selectedCategory !== "all") params.set("category", selectedCategory);
+    if (featuredOnly) params.set("featured", "true");
+
+    fetchJsonDeduped(`/api/games?${params.toString()}`).then((data) => {
+      if (!active) return;
+      if (Array.isArray(data?.games)) {
+        setSearchResults(data.games);
+      } else {
+        setSearchResults(null);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [debouncedSearch, selectedPlatform, selectedCategory, featuredOnly]);
+
   const filteredGames = useMemo(() => {
     const q = debouncedSearch.toLowerCase();
+    const hasFilter =
+      Boolean(q) ||
+      selectedPlatform !== "all" ||
+      selectedCategory !== "all" ||
+      featuredOnly;
+    const sourceGames =
+      hasFilter && Array.isArray(searchResults) ? searchResults : games;
 
-    const list = games.filter((g) => {
+    const list = sourceGames.filter((g) => {
       if (q && !matchesGameSearch(g, q)) return false;
 
       const gamePlatform = String(g.platform || "PC").toLowerCase();
@@ -233,7 +302,7 @@ function ExploreContent() {
 
       if (
         selectedCategory !== "all" &&
-        String(g.category || "") !== selectedCategory
+        String(g.category || "").toLowerCase() !== selectedCategory.toLowerCase()
       ) {
         return false;
       }
@@ -286,9 +355,16 @@ function ExploreContent() {
       return [...list].sort((a, b) => pct(b) - pct(a));
     }
 
+    if (q && sortBy === "newest") {
+      return [...list].sort(
+        (a, b) => scoreGameSearch(b, q) - scoreGameSearch(a, q)
+      );
+    }
+
     return list;
   }, [
     games,
+    searchResults,
     debouncedSearch,
     selectedPlatform,
     selectedCategory,
@@ -300,7 +376,43 @@ function ExploreContent() {
   ]);
 
   const visibleGames = filteredGames.slice(0, visibleCount);
-  const hasMore = visibleCount < filteredGames.length;
+  const hasMore =
+    visibleCount < filteredGames.length ||
+    (!debouncedSearch.trim() && serverHasMore && Boolean(serverNextCursor));
+
+  async function handleLoadMore() {
+    if (visibleCount < filteredGames.length) {
+      setVisibleCount((prev) => prev + PAGE_SIZE);
+      return;
+    }
+    if (!serverHasMore || !serverNextCursor || loadingMoreServer) return;
+    setLoadingMoreServer(true);
+    try {
+      const nextData = await fetchJsonDeduped(
+        `/api/games?limit=48&cursor=${encodeURIComponent(serverNextCursor)}`
+      );
+      if (Array.isArray(nextData?.games) && nextData.games.length > 0) {
+        setGames((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          const merged = [...prev];
+          for (const g of nextData.games) {
+            if (!seen.has(g.id)) {
+              seen.add(g.id);
+              merged.push(g);
+            }
+          }
+          return merged;
+        });
+        setServerNextCursor(nextData.nextCursor || null);
+        setServerHasMore(Boolean(nextData.hasMore));
+        setVisibleCount((prev) => prev + PAGE_SIZE);
+      } else {
+        setServerHasMore(false);
+      }
+    } finally {
+      setLoadingMoreServer(false);
+    }
+  }
 
   const activeChips = [];
   if (debouncedSearch) {
@@ -439,6 +551,23 @@ function ExploreContent() {
           </button>
         </div>
       </header>
+
+      {/* PC Combo Offer Banner */}
+      {(selectedPlatform === "all" || selectedPlatform === "PC") && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-xs sm:text-sm">
+          <div className="flex items-center gap-2 text-primary">
+            <Sparkles className="h-4 w-4 shrink-0 text-accent" />
+            <span>
+              <strong className="text-accent">PC Games Combo Offer:</strong>{" "}
+              Any 3 PC Games <strong>₹499</strong> · Any 5 PC Games{" "}
+              <strong>₹699</strong> · Any 7 PC Games <strong>₹899 + 1 FREE Game</strong>
+            </span>
+          </div>
+          <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-white">
+            Auto-applied in Cart
+          </span>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <section
@@ -673,6 +802,44 @@ function ExploreContent() {
             Retry
           </button>
         </div>
+      ) : visibleGames.length === 0 &&
+        ((selectedPlatform === "Xbox" && comingSoonPlatforms.xbox !== false) ||
+          (selectedPlatform === "Subscriptions" &&
+            comingSoonPlatforms.subscriptions !== false)) ? (
+        <div className="rounded-2xl border border-accent/40 bg-card py-16 text-center px-4">
+          <Sparkles className="mx-auto mb-3 h-10 w-10 text-accent" />
+          <span className="inline-block rounded-full bg-accent/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-accent">
+            Coming Soon
+          </span>
+          <h2 className="mt-3 text-xl font-bold text-primary">
+            {selectedPlatform} Games Are Coming Soon
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-secondary">
+            We are preparing verified {selectedPlatform} titles for Saffron Game Store. Browse our PC and PlayStation catalog in the meantime!
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPlatform("PC");
+                syncUrl({ platform: "PC" });
+              }}
+              className="cursor-pointer rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover"
+            >
+              Browse PC Games
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPlatform("PlayStation");
+                syncUrl({ platform: "PlayStation" });
+              }}
+              className="cursor-pointer rounded-lg border border-glass-border bg-background px-5 py-2.5 text-sm font-bold text-primary transition hover:border-accent"
+            >
+              Browse PS4 / PS5
+            </button>
+          </div>
+        </div>
       ) : visibleGames.length === 0 ? (
         <div className="rounded-2xl border border-glass-border bg-card py-16 text-center px-4">
           <Gamepad2 className="mx-auto mb-3 h-10 w-10 text-accent" />
@@ -704,10 +871,15 @@ function ExploreContent() {
             <div className="mt-10 text-center">
               <button
                 type="button"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                className="cursor-pointer rounded-lg border border-glass-border bg-card px-6 py-3 text-sm font-semibold text-primary transition hover:border-accent hover:text-accent"
+                disabled={loadingMoreServer}
+                onClick={handleLoadMore}
+                className="cursor-pointer rounded-lg border border-glass-border bg-card px-6 py-3 text-sm font-semibold text-primary transition hover:border-accent hover:text-accent disabled:opacity-50"
               >
-                Load More ({filteredGames.length - visibleCount} remaining)
+                {loadingMoreServer
+                  ? "Loading..."
+                  : visibleCount < filteredGames.length
+                    ? `Load More (${filteredGames.length - visibleCount} remaining)`
+                    : "Load More Games"}
               </button>
             </div>
           )}

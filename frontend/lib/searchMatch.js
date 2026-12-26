@@ -145,14 +145,45 @@ function expandQueryTokens(rawQuery) {
 }
 
 /**
- * Returns true if a game matches the search query, supporting short names / acronyms
- * like "gta v", "gta 5", "gtav", "rdr2", "cod", "gow", etc.
+ * Returns a relevance score (> 0 when matching, 0 when not matching).
+ * Higher score means closer title/alias match so exact/title matches rank first.
  */
-export function matchesGameSearch(game, rawQuery) {
+export function scoreGameSearch(game, rawQuery) {
   const cleanQuery = normalizeText(rawQuery);
-  if (!cleanQuery) return true;
+  if (!cleanQuery) return 1;
 
   const titleVariants = buildTitleVariants(game?.title || game?.name || "");
+  const primaryTitle = titleVariants[0] || "";
+  const compactQuery = cleanQuery.replace(/\s+/g, "");
+
+  if (primaryTitle === cleanQuery || titleVariants.some((v) => v === cleanQuery)) {
+    return 100;
+  }
+  if (
+    compactQuery.length >= 2 &&
+    titleVariants.some((v) => v.replace(/\s+/g, "") === compactQuery)
+  ) {
+    return 95;
+  }
+  if (titleVariants.some((v) => v.startsWith(cleanQuery))) {
+    return 85;
+  }
+  if (
+    SHORT_NAME_ALIASES[cleanQuery] &&
+    primaryTitle.includes(SHORT_NAME_ALIASES[cleanQuery])
+  ) {
+    return 80;
+  }
+  if (titleVariants.some((v) => v.includes(cleanQuery))) {
+    return 70;
+  }
+  if (
+    compactQuery.length >= 2 &&
+    titleVariants.some((v) => v.replace(/\s+/g, "").includes(compactQuery))
+  ) {
+    return 65;
+  }
+
   const metaText = normalizeText(
     [
       game?.title,
@@ -169,27 +200,28 @@ export function matchesGameSearch(game, rawQuery) {
 
   const searchablePool = [...titleVariants, metaText];
 
-  // 1. Direct phrase match against any title/acronym variant or metadata
   if (searchablePool.some((entry) => entry.includes(cleanQuery))) {
-    return true;
+    return 45;
   }
 
-  // 2. Compact match without spaces (e.g. "gtav" vs "gta v")
-  const compactQuery = cleanQuery.replace(/\s+/g, "");
-  if (
-    compactQuery.length >= 2 &&
-    titleVariants.some((v) => v.replace(/\s+/g, "").includes(compactQuery))
-  ) {
-    return true;
-  }
-
-  // 3. Every query token (or its alias/numeral equivalent) must match somewhere in pool
   const tokenGroups = expandQueryTokens(rawQuery);
-  if (tokenGroups.length === 0) return true;
+  if (tokenGroups.length === 0) return 1;
 
-  return tokenGroups.every((group) =>
-    group.some((alt) =>
-      searchablePool.some((entry) => entry.includes(alt))
-    )
+  const allTokensMatchTitle = tokenGroups.every((group) =>
+    group.some((alt) => titleVariants.some((v) => v.includes(alt)))
   );
+  if (allTokensMatchTitle) return 60;
+
+  const allTokensMatchPool = tokenGroups.every((group) =>
+    group.some((alt) => searchablePool.some((entry) => entry.includes(alt)))
+  );
+  return allTokensMatchPool ? 30 : 0;
+}
+
+/**
+ * Returns true if a game matches the search query, supporting short names / acronyms
+ * like "gta v", "gta 5", "gtav", "rdr2", "cod", "gow", etc.
+ */
+export function matchesGameSearch(game, rawQuery) {
+  return scoreGameSearch(game, rawQuery) > 0;
 }

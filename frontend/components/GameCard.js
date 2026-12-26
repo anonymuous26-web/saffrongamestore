@@ -133,7 +133,7 @@ export default function GameCard({ game, onAddToCart, className = "" }) {
 
   return (
     <article
-      className={`group flex h-full flex-col overflow-hidden rounded-xl border border-glass-border bg-card transition-colors duration-200 hover:border-accent/50 ${className}`}
+      className={`group flex h-full flex-col overflow-hidden rounded-xl border border-glass-border bg-card transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-accent/60 hover:shadow-[0_14px_32px_-12px_rgba(255,106,0,0.22)] ${className}`}
     >
       {/* Artwork */}
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-elevated">
@@ -143,7 +143,7 @@ export default function GameCard({ game, onAddToCart, className = "" }) {
             alt={title}
             loading="lazy"
             onError={() => setImageError(true)}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
           />
         </Link>
 

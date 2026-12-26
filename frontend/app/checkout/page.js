@@ -16,7 +16,14 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
 import { apiUrl } from "@/lib/api";
+import { calculatePcCombo } from "@/lib/pcCombo";
 import UpiQrBox from "@/components/payment/UpiQrBox";
+
+const WHATSAPP_NUMBER =
+  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916283289121";
+const SECONDARY_WHATSAPP_NUMBER = "917982456285";
+const WHATSAPP_COMMUNITY_URL =
+  "https://chat.whatsapp.com/EHUJCgdqlzXAxbYfNMjaEz";
 
 const formatINR = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -43,6 +50,7 @@ export default function CheckoutPage() {
   } = useCart();
 
   const [loading, setLoading] = useState(false);
+  const [joinedCommunity, setJoinedCommunity] = useState(false);
   const [error, setError] = useState("");
   const [createdOrder, setCreatedOrder] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -75,7 +83,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!createdOrder || orderCancelled) return;
-    setCancelSecondsLeft(60);
+    setCancelSecondsLeft(20);
     setCancelError("");
 
     const timer = window.setInterval(() => {
@@ -161,10 +169,14 @@ export default function CheckoutPage() {
     return sum + price * quantity;
   }, 0);
 
+  const pcCombo = calculatePcCombo(safeItems);
+  const comboDiscount = pcCombo.comboDiscount;
+  const subtotalAfterCombo = Math.max(0, estimatedTotal - comboDiscount);
+
   const promoDiscount = promoApplied
-    ? Math.min(estimatedTotal, Number(promoApplied.discountAmount) || 0)
+    ? Math.min(subtotalAfterCombo, Number(promoApplied.discountAmount) || 0)
     : 0;
-  const estimatedFinalTotal = Math.max(0, estimatedTotal - promoDiscount);
+  const estimatedFinalTotal = Math.max(0, subtotalAfterCombo - promoDiscount);
 
   async function handleApplyPromo(event) {
     event.preventDefault();
@@ -424,7 +436,7 @@ export default function CheckoutPage() {
 
           <p className="mb-6 leading-7 text-secondary">
             {orderCancelled
-              ? "This order was cancelled within the 1-minute window. No payment is required."
+              ? "This order was cancelled within the 20-second window. No payment is required."
               : "Your order has been recorded. It is still pending, and payment has not been verified by this checkout."}
           </p>
 
@@ -516,8 +528,8 @@ export default function CheckoutPage() {
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-secondary">
-                        Changed your mind? You can cancel this order within 1
-                        minute of placing it.
+                        Changed your mind? You can cancel this order within 20
+                        seconds of placing it.
                       </p>
                     </div>
 
@@ -534,7 +546,7 @@ export default function CheckoutPage() {
                   </div>
                 ) : (
                   <p className="text-center text-xs text-secondary">
-                    The 1-minute quick cancel window has ended. You can still
+                    The 20-second quick cancel window has ended. You can still
                     manage or delete unpaid orders from My Orders.
                   </p>
                 )}
@@ -554,21 +566,95 @@ export default function CheckoutPage() {
             </>
           )}
 
+          {!orderCancelled && (
+            <div className="mb-6 rounded-2xl border border-amber-400/35 bg-amber-500/10 p-4 text-left">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                Mandatory Post-Payment Steps
+              </p>
+              <p className="mt-1 text-sm text-primary">
+                <strong>Step 1 (Mandatory):</strong> Join the Saffron Game Store
+                WhatsApp Community first, then{" "}
+                <strong>Step 2:</strong> notify the store on WhatsApp and{" "}
+                <strong className="text-amber-300">
+                  upload your payment screenshot
+                </strong>{" "}
+                in the chat.
+              </p>
+
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <a
+                  href={WHATSAPP_COMMUNITY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setJoinedCommunity(true)}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-accent/50 bg-accent/20 px-4 py-2.5 text-sm font-bold text-accent transition hover:bg-accent/30"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  1. Join WhatsApp Community (Mandatory)
+                </a>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-secondary">
+                  <input
+                    type="checkbox"
+                    checked={joinedCommunity}
+                    onChange={(e) => setJoinedCommunity(e.target.checked)}
+                    className="h-4 w-4 accent-accent"
+                  />
+                  I have joined the WhatsApp Community
+                </label>
+              </div>
+
+              <div className="mt-3 rounded-xl border border-glass-border bg-background/70 px-3 py-2 text-xs text-secondary">
+                <strong className="text-primary">Screenshot Note:</strong> When
+                you click <em>Notify on WhatsApp</em> below, please attach and
+                send your UPI payment screenshot in the WhatsApp chat so Amay
+                Pratap Singh / Saffron Game Store can verify your order.
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
             {!orderCancelled && (
-              <a
-                href={`https://wa.me/916206648687?text=${encodeURIComponent(
-                  `Hi Nexus Gaming, I have placed order ${createdOrder.orderId} for ${formatINR(
-                    createdOrder.totalAmount
-                  )}.`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/15 px-5 py-3 font-semibold text-emerald-300 transition hover:bg-emerald-400/25"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Notify on WhatsApp
-              </a>
+              joinedCommunity ? (
+                <>
+                  <a
+                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                      `Hi Saffron Game Store, I have joined the WhatsApp Community and placed order ${createdOrder.orderId} for ${formatINR(
+                        createdOrder.totalAmount
+                      )}. I am attaching my payment screenshot here for verification.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/15 px-5 py-3 font-semibold text-emerald-300 transition hover:bg-emerald-400/25"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    2. Notify on WhatsApp (Attach Screenshot)
+                  </a>
+                  <a
+                    href={`https://wa.me/${SECONDARY_WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                      `Hi Saffron Game Store, I have joined the WhatsApp Community and placed order ${createdOrder.orderId} for ${formatINR(
+                        createdOrder.totalAmount
+                      )}. I am attaching my payment screenshot here for verification.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-400/20"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    WhatsApp #2 (+91 79824 56285)
+                  </a>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Join the WhatsApp Community first (Step 1)"
+                  className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-glass-border bg-card px-5 py-3 font-semibold text-secondary opacity-60"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  2. Notify on WhatsApp (Join Community First)
+                </button>
+              )
             )}
 
             <Link
@@ -661,7 +747,7 @@ export default function CheckoutPage() {
       <div className="container mx-auto max-w-6xl px-4 py-8 sm:py-12">
         <div className="mb-8">
           <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-accent">
-            Nexus Gaming Marketplace
+            Saffron Game Store
           </p>
 
           <h1 className="text-3xl font-bold text-primary sm:text-4xl">
@@ -752,7 +838,7 @@ export default function CheckoutPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-4 sm:justify-end">
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:justify-end sm:gap-4">
                         <div className="inline-flex items-center rounded-xl border border-glass-border bg-background/60 p-1">
                           <button
                             type="button"
@@ -777,7 +863,7 @@ export default function CheckoutPage() {
                           </button>
                         </div>
 
-                        <span className="min-w-[5rem] text-right font-semibold text-accent">
+                        <span className="min-w-[3.5rem] text-right font-semibold text-accent sm:min-w-[5rem]">
                           {formatINR(price * quantity)}
                         </span>
 
@@ -949,6 +1035,19 @@ export default function CheckoutPage() {
                   {formatINR(estimatedTotal)}
                 </span>
               </div>
+
+              {comboDiscount > 0 && (
+                <div className="mb-3 flex justify-between gap-4 text-sm text-emerald-400">
+                  <span>{pcCombo.comboLabel || "PC Combo Offer"}</span>
+                  <span>-{formatINR(comboDiscount)}</span>
+                </div>
+              )}
+
+              {pcCombo.nudgeMessage && (
+                <div className="mb-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+                  {pcCombo.nudgeMessage}
+                </div>
+              )}
 
               {promoDiscount > 0 && (
                 <div className="mb-4 flex justify-between gap-4 text-sm text-emerald-400">

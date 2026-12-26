@@ -33,13 +33,14 @@ import UpiQrBox from "@/components/payment/UpiQrBox";
 import { getAuth } from "firebase/auth";
 import { useAuth } from "../contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
+import { calculatePcCombo } from "@/lib/pcCombo";
 import { apiUrl } from "@/lib/api";
 
-const UPI_ID = process.env.NEXT_PUBLIC_UPI_ID || "";
+const UPI_ID = process.env.NEXT_PUBLIC_UPI_ID || "9821153844@omni";
 const MERCHANT_NAME =
-  process.env.NEXT_PUBLIC_MERCHANT_NAME || "Nexus Gaming";
+  process.env.NEXT_PUBLIC_MERCHANT_NAME || "Amay Pratap Singh";
 const WHATSAPP_NUMBER =
-  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "";
+  process.env.NEXT_PUBLIC_MERCHANT_WHATSAPP || "916283289121";
 
 const PAYMENT_WINDOW_SECONDS = 180;
 const MAX_QUANTITY = 10;
@@ -379,6 +380,16 @@ export default function CartSlideout({
     [normalizedItems]
   );
 
+  const pcCombo = useMemo(
+    () => calculatePcCombo(normalizedItems),
+    [normalizedItems]
+  );
+
+  const subtotalAfterCombo = Math.max(
+    0,
+    displaySubtotal - pcCombo.comboDiscount
+  );
+
   const discountAmount = useMemo(() => {
     if (!promoApplied) return 0;
 
@@ -390,12 +401,12 @@ export default function CartSlideout({
 
     if (!Number.isFinite(value) || value <= 0) return 0;
 
-    return Math.min(displaySubtotal, value);
-  }, [promoApplied, displaySubtotal]);
+    return Math.min(subtotalAfterCombo, value);
+  }, [promoApplied, subtotalAfterCombo]);
 
   const displayTotal = Math.max(
     0,
-    displaySubtotal - discountAmount
+    subtotalAfterCombo - discountAmount
   );
 
   const closeCart = useCallback(() => {
@@ -1204,6 +1215,21 @@ const updateQuantity = useCallback(
                           {formatINR(displaySubtotal)}
                         </span>
                       </div>
+
+                      {pcCombo.comboDiscount > 0 && (
+                        <div className="flex justify-between gap-3 text-emerald-300">
+                          <span>{pcCombo.comboLabel || "PC Combo Offer"}</span>
+                          <span className="tabular-nums">
+                            −{formatINR(pcCombo.comboDiscount)}
+                          </span>
+                        </div>
+                      )}
+
+                      {pcCombo.nudgeMessage && (
+                        <div className="rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-xs text-orange-200">
+                          {pcCombo.nudgeMessage}
+                        </div>
+                      )}
 
                       {promoApplied && (
                         <div className="flex justify-between gap-3 text-emerald-300">

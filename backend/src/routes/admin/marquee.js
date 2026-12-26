@@ -21,7 +21,7 @@ router.get("/", async (req, res) => {
     if (!snapshot.exists) {
       return res.json({
         config: {
-          marqueeText: "Welcome to Nexus Gaming!",
+          marqueeText: "Welcome to Saffron Game Store!",
           promoCode: "WELCOME12",
           expiresAt: null,
         },

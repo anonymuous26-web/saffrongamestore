@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "Refund Policy | Nexus Gaming Marketplace",
+  title: "Refund Policy | Saffron Game Store",
   description:
-    "Refund, 1-minute cancellation, and replacement policy for Nexus Gaming Marketplace.",
+    "Refund, 20-second cancellation, and replacement policy for Saffron Game Store.",
 };
 
 export default function RefundPolicyPage() {
@@ -21,11 +21,11 @@ export default function RefundPolicyPage() {
         <div className="space-y-6 text-sm leading-7 text-secondary">
           <section>
             <h2 className="mb-2 text-lg font-semibold text-primary">
-              1. 1-Minute Quick Cancellation (Before Payment)
+              1. 20-Second Quick Cancellation (Before Payment)
             </h2>
             <p>
               Unpaid orders can be cancelled immediately on the checkout
-              confirmation screen within 1 minute of creation, automatically
+              confirmation screen within 20 seconds of creation, automatically
               releasing reserved stock.
             </p>
           </section>

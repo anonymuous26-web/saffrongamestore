@@ -5,6 +5,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminDb, adminStorage, verifyRequestUser } from "../lib/firebaseAdmin.js";
 import { serializeFirestoreValue, toMillis } from "../lib/serialize.js";
 import { evaluateCoupon, normalizeCouponCode, roundMoney } from "../lib/couponEngine.js";
+import { calculatePcCombo } from "../lib/pcCombo.js";
 import { restoreOrderStockInTx } from "../lib/inventory.js";
 import { delCachedPrefix } from "../lib/cache.js";
 
@@ -504,9 +505,13 @@ router.post("/", async (req, res) => {
         throw new OrderValidationError("The order total must be greater than zero.");
       }
 
+      const pcCombo = calculatePcCombo(orderItems);
+      const comboDiscount = pcCombo.comboDiscount;
+      const subtotalAfterCombo = roundMoney(subtotal - comboDiscount);
+
       let appliedPromoCode = null;
       let discountPercent = 0;
-      let discountAmount = 0;
+      let promoDiscount = 0;
 
       if (suppliedPromoCode) {
         const userRedemptionCount = redemptionSnapshot?.exists
@@ -516,7 +521,7 @@ router.post("/", async (req, res) => {
           couponDoc: couponSnapshot,
           submittedCode: suppliedPromoCode,
           items: orderItems,
-          subtotal,
+          subtotal: subtotalAfterCombo,
           userRedemptionCount,
           nowMillis: now.toMillis(),
         });
@@ -527,7 +532,7 @@ router.post("/", async (req, res) => {
 
         appliedPromoCode = evalResult.code;
         discountPercent = evalResult.discountPercent;
-        discountAmount = evalResult.discountAmount;
+        promoDiscount = evalResult.discountAmount;
 
         transaction.update(couponRef, {
           usedCount: FieldValue.increment(1),
@@ -546,6 +551,7 @@ router.post("/", async (req, res) => {
         );
       }
 
+      const discountAmount = roundMoney(comboDiscount + promoDiscount);
       const totalAmount = roundMoney(subtotal - discountAmount);
       if (totalAmount <= 0) {
         throw new OrderValidationError(
@@ -558,6 +564,24 @@ router.post("/", async (req, res) => {
         transaction.update(adminDb.collection(GAMES_COLLECTION).doc(gId), {
           ...stockPatch,
           updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      for (const item of orderItems) {
+        if (item.bundleId) continue;
+        transaction.set(adminDb.collection("inventoryLedger").doc(), {
+          gameId: item.gameId,
+          variantId: item.variantId || null,
+          variantLabel: item.variantLabel || item.edition || "Standard",
+          title: item.title || "Game",
+          platform: item.platform || "PC",
+          previousStock: null,
+          newStock: null,
+          delta: -Math.abs(Number(item.quantity) || 1),
+          reason: `Order placed (${orderRef.id})`,
+          adminUid: user.uid,
+          adminEmail: user.email || null,
+          createdAt: FieldValue.serverTimestamp(),
         });
       }
 
@@ -576,6 +600,8 @@ router.post("/", async (req, res) => {
         userName: user.name || user.email?.split("@")[0] || "Customer",
         items: orderItems,
         subtotal,
+        comboDiscount,
+        comboLabel: pcCombo.comboLabel,
         promoCodeUsed: appliedPromoCode,
         discountPercent,
         discountAmount,
@@ -627,12 +653,17 @@ router.post("/", async (req, res) => {
     });
 
     await delCachedPrefix("admin:dashboard:");
+    if (!createdOrder?.idempotentReplay) {
+      await delCachedPrefix("games:");
+    }
 
+    if (res.headersSent) return;
     return res
       .status(201)
       .set("Cache-Control", "no-store")
       .json(createdOrder);
   } catch (error) {
+    if (res.headersSent) return;
     if (error instanceof OrderValidationError) {
       return res.status(error.status).json({ error: error.message });
     }
@@ -964,7 +995,7 @@ router.post(
   }
 );
 
-// POST /api/orders/:orderId/cancel (1-minute quick cancel window)
+// POST /api/orders/:orderId/cancel (20-second quick cancel window)
 router.post("/:orderId/cancel", async (req, res) => {
   try {
     const user = await verifyRequestUser(req);
@@ -1011,9 +1042,9 @@ router.post("/:orderId/cancel", async (req, res) => {
       }
 
       const createdMs = toMillis(order.createdAt);
-      if (createdMs && Date.now() - createdMs > 65 * 1000) {
+      if (createdMs && Date.now() - createdMs > 25 * 1000) {
         throw Object.assign(
-          new Error("The 1-minute cancellation window has expired."),
+          new Error("The 20-second cancellation window has expired."),
           { status: 409 }
         );
       }
@@ -1031,7 +1062,7 @@ router.post("/:orderId/cancel", async (req, res) => {
           {
             status: "Cancelled",
             at: Date.now(),
-            note: "Cancelled by customer within 1-minute window",
+            note: "Cancelled by customer within 20-second window",
           },
         ],
         updatedAt: FieldValue.serverTimestamp(),

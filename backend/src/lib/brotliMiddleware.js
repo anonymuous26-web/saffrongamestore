@@ -30,9 +30,9 @@ export function brotliCompression() {
     const originalSend = res.send.bind(res);
 
     function sendCompressed(payload) {
+      if (res.headersSent) return res;
       const contentType = res.getHeader("Content-Type");
       if (
-        res.headersSent ||
         res.getHeader("Content-Encoding") ||
         !isCompressible(contentType)
       ) {
@@ -51,6 +51,7 @@ export function brotliCompression() {
       const encoding = useBrotli ? "br" : "gzip";
 
       compressFn(buf, (err, compressed) => {
+        if (res.headersSent) return;
         if (err || !compressed) {
           return originalSend(buf);
         }
@@ -64,6 +65,7 @@ export function brotliCompression() {
     }
 
     res.json = (body) => {
+      if (res.headersSent) return res;
       if (!res.getHeader("Content-Type")) {
         res.setHeader("Content-Type", "application/json; charset=utf-8");
       }
@@ -71,6 +73,7 @@ export function brotliCompression() {
     };
 
     res.send = (body) => {
+      if (res.headersSent) return res;
       if (typeof body === "string" || Buffer.isBuffer(body)) {
         return sendCompressed(body);
       }

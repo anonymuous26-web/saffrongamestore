@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Wifi,
   WifiOff,
+  Wrench,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -139,6 +140,45 @@ export default function AdminDashboard() {
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+  const [maintenanceBusy, setMaintenanceBusy] = useState(false);
+
+  useEffect(() => {
+    fetch(apiUrl("/api/storefront"), { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.maintenanceMode) {
+          setMaintenanceEnabled(Boolean(d.maintenanceMode.enabled));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleToggleMaintenance = async () => {
+    if (!user || maintenanceBusy) return;
+    setMaintenanceBusy(true);
+    try {
+      const token = await user.getIdToken();
+      const nextEnabled = !maintenanceEnabled;
+      const res = await fetch(apiUrl("/api/admin/storefront"), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          maintenanceMode: { enabled: nextEnabled },
+        }),
+      });
+      if (res.ok) {
+        setMaintenanceEnabled(nextEnabled);
+      }
+    } catch (err) {
+      console.error("Maintenance toggle failed:", err);
+    } finally {
+      setMaintenanceBusy(false);
+    }
+  };
 
   const refreshDashboard = useCallback(() => {
     if (loading || refreshing || authLoading) return;
@@ -288,7 +328,7 @@ export default function AdminDashboard() {
 
             <h2 className="break-words text-3xl font-black tracking-tight sm:text-4xl">
               Welcome to{" "}
-              <span className="text-cyan-300">Nexus Admin</span>
+              <span className="text-cyan-300">Saffron Admin</span>
             </h2>
 
             <p className="mt-3 max-w-2xl text-sm leading-6 text-secondary sm:text-base">
@@ -348,6 +388,23 @@ export default function AdminDashboard() {
               label="Export Orders (.xlsx)"
               className="min-h-11 px-4 py-3 text-sm"
             />
+            <button
+              type="button"
+              onClick={handleToggleMaintenance}
+              disabled={maintenanceBusy || authLoading}
+              className={`inline-flex min-h-11 w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${
+                maintenanceEnabled
+                  ? "border-amber-500/60 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+                  : "border-glass-border bg-card/70 text-primary hover:border-accent"
+              }`}
+            >
+              <Wrench className="h-4 w-4" aria-hidden="true" />
+              {maintenanceBusy
+                ? "Updating..."
+                : maintenanceEnabled
+                  ? "Maintenance: ON"
+                  : "Maintenance: OFF"}
+            </button>
             <button
               type="button"
               onClick={refreshDashboard}

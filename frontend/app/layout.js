@@ -6,6 +6,8 @@ import PageTransition from "@/components/PageTransition";
 import Footer from "@/components/Footer";
 import ConsentBanner from "@/components/ConsentBanner";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
+import FestivalOverlay from "@/components/FestivalOverlay";
+import MaintenanceGate from "@/components/MaintenanceGate";
 import "./globals.css";
 
 const SITE_URL =
@@ -14,8 +16,8 @@ const SITE_URL =
 export const metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Nexus Gaming Marketplace | Digital PC & Console Games",
-    template: "%s | Nexus Gaming Marketplace",
+    default: "Saffron Game Store | Digital PC & Console Games",
+    template: "%s | Saffron Game Store",
   },
   description:
     "Discover and purchase digital PC, PlayStation, and Xbox game editions in INR with server-verified UPI checkout and dedicated support.",
@@ -28,15 +30,15 @@ export const metadata = {
   },
   openGraph: {
     type: "website",
-    siteName: "Nexus Gaming Marketplace",
-    title: "Nexus Gaming Marketplace | Digital PC & Console Games",
+    siteName: "Saffron Game Store",
+    title: "Saffron Game Store | Digital PC & Console Games",
     description:
       "Digital PC, PlayStation & Xbox game editions in INR with verified UPI checkout.",
     url: SITE_URL,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Nexus Gaming Marketplace",
+    title: "Saffron Game Store",
     description:
       "Digital PC, PlayStation & Xbox game editions in INR with verified UPI checkout.",
   },
@@ -54,11 +56,14 @@ export default function RootLayout({ children }) {
       <body className="flex min-h-screen flex-col bg-background text-primary">
         <AuthProvider>
           <CartProvider>
-            <AnnouncementStrip />
-            <Navbar />
-            <PageTransition>{children}</PageTransition>
-            <Footer />
-            <ConsentBanner />
+            <MaintenanceGate>
+              <AnnouncementStrip />
+              <Navbar />
+              <PageTransition>{children}</PageTransition>
+              <Footer />
+              <FestivalOverlay />
+              <ConsentBanner />
+            </MaintenanceGate>
             <AnalyticsTracker />
           </CartProvider>
         </AuthProvider>

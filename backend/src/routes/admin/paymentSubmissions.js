@@ -114,6 +114,8 @@ router.patch("/:orderId", async (req, res) => {
           ? {
               instructions: String(rawFulfillment.instructions || "").trim().slice(0, 1500),
               accessCode: String(rawFulfillment.accessCode || "").trim().slice(0, 500),
+              accountPassword: String(rawFulfillment.accountPassword || "").trim().slice(0, 300),
+              otp: String(rawFulfillment.otp || "").trim().slice(0, 60),
               notes: String(rawFulfillment.notes || "").trim().slice(0, 500),
               deliveredAt: Date.now(),
             }
@@ -149,6 +151,8 @@ router.patch("/:orderId", async (req, res) => {
         fulfillmentPayload &&
         (fulfillmentPayload.instructions ||
           fulfillmentPayload.accessCode ||
+          fulfillmentPayload.accountPassword ||
+          fulfillmentPayload.otp ||
           fulfillmentPayload.notes)
       ) {
         patch.fulfillment = fulfillmentPayload;

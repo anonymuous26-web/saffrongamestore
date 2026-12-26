@@ -61,14 +61,14 @@ const PLATFORMS = [
 ];
 
 const GENRES = [
-  "Action",
-  "Adventure",
-  "RPG",
-  "Sports",
+  "Action RPG",
+  "Open-World Action",
+  "Open-World RPG",
+  "Action-Adventure",
+  "Survival Horror",
+  "FPS",
   "Racing",
-  "Strategy",
-  "Simulation",
-  "Indie",
+  "Sports",
 ];
 
 const DEFAULT_SECTIONS = [
@@ -106,6 +106,7 @@ export default function Home() {
   const [slideIndex, setSlideIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [helpTab, setHelpTab] = useState("pc");
+  const [homePlatform, setHomePlatform] = useState("all");
 
   const { addToCart } = useCart();
 
@@ -115,15 +116,25 @@ export default function Home() {
     let unsub = () => {};
 
     Promise.all([
-      fetchJsonDeduped("/api/games?limit=80"),
+      fetchJsonDeduped("/api/games?limit=40"),
+      fetchJsonDeduped("/api/games?platform=PC&limit=24"),
+      fetchJsonDeduped("/api/games?platform=PlayStation&limit=24"),
       fetchJsonDeduped("/api/storefront"),
       fetchJsonDeduped("/api/bundles"),
-    ]).then(([gamesData, storefrontData, bundlesData]) => {
+    ]).then(([gamesData, pcData, psData, storefrontData, bundlesData]) => {
       if (!mounted) return;
       if (storefrontData) setStorefront(storefrontData);
       if (Array.isArray(bundlesData?.bundles)) setBundles(bundlesData.bundles);
-      if (Array.isArray(gamesData?.games)) {
-        setGames(gamesData.games);
+      const mergedMap = new Map();
+      for (const batch of [gamesData?.games, pcData?.games, psData?.games]) {
+        if (Array.isArray(batch)) {
+          for (const g of batch) {
+            if (g?.id && !mergedMap.has(g.id)) mergedMap.set(g.id, g);
+          }
+        }
+      }
+      if (mergedMap.size > 0) {
+        setGames(Array.from(mergedMap.values()));
         setLoading(false);
         setGamesError(false);
         return;
@@ -202,16 +213,24 @@ export default function Home() {
     return () => window.clearInterval(id);
   }, [heroPaused, heroSlides.length, nextSlide]);
 
+  const homePlatformGames = useMemo(() => {
+    if (homePlatform === "all") return games;
+    const pLower = homePlatform.toLowerCase();
+    return games.filter(
+      (g) => String(g.platform || "PC").toLowerCase() === pLower
+    );
+  }, [games, homePlatform]);
+
   // Featured Deals (games with real originalPrice > price)
   const dealGames = useMemo(() => {
-    return games
+    return homePlatformGames
       .filter((g) => {
         const p = Number(g.price);
         const op = Number(g.originalPrice);
         return Number.isFinite(p) && Number.isFinite(op) && p > 0 && op > p;
       })
       .slice(0, 6);
-  }, [games]);
+  }, [homePlatformGames]);
 
   // Featured Spotlight (admin-ordered spotlightGameIds -> featured flag -> fallback)
   const spotlightGames = useMemo(() => {
@@ -219,20 +238,20 @@ export default function Home() {
       ? storefront.spotlightGameIds
       : [];
     if (ids.length > 0) {
-      const map = new Map(games.map((g) => [g.id, g]));
+      const map = new Map(homePlatformGames.map((g) => [g.id, g]));
       const ordered = ids.map((id) => map.get(id)).filter(Boolean);
       if (ordered.length > 0) return ordered.slice(0, 6);
     }
-    const marked = games.filter((g) => g.featured === true);
-    return (marked.length > 0 ? marked : games).slice(0, 6);
-  }, [games, storefront]);
+    const marked = homePlatformGames.filter((g) => g.featured === true);
+    return (marked.length > 0 ? marked : homePlatformGames).slice(0, 6);
+  }, [homePlatformGames, storefront]);
 
   // New Arrivals (strictly sorted by createdAt)
   const newArrivals = useMemo(() => {
-    return [...games]
+    return [...homePlatformGames]
       .sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt))
       .slice(0, 6);
-  }, [games]);
+  }, [homePlatformGames]);
 
   // Genre counts from actual catalog
   const genreCounts = useMemo(() => {
@@ -301,6 +320,7 @@ export default function Home() {
       case "hero": {
         if (!currentSlide) return null;
         return (
+          <>
           <section
             key="hero"
             aria-label="Featured campaigns"
@@ -321,7 +341,7 @@ export default function Home() {
                 sideTiles.length > 0 ? "lg:col-span-8" : "lg:col-span-12"
               }`}
             >
-              <div className="relative aspect-[16/10] w-full sm:aspect-[21/9]">
+              <div className="relative aspect-[16/10] min-h-[280px] w-full sm:aspect-[21/9] sm:min-h-[340px]">
                 {currentSlide.imageUrl ? (
                   <img
                     src={currentSlide.imageUrl}
@@ -440,6 +460,42 @@ export default function Home() {
               </div>
             )}
           </section>
+
+          {storefront?.offerDisplay?.enabled && storefront?.offerDisplay?.title && (
+            <section
+              aria-label="Running Store Offer"
+              className="mt-6 flex flex-col justify-between gap-4 rounded-2xl border border-accent/40 bg-gradient-to-r from-accent/15 via-card to-card p-5 sm:flex-row sm:items-center sm:p-6"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                    {storefront.offerDisplay.badge || "LIVE OFFER"}
+                  </span>
+                  {storefront.offerDisplay.discountText && (
+                    <span className="rounded-full border border-success/40 bg-success/15 px-2.5 py-0.5 text-[11px] font-bold text-success">
+                      {storefront.offerDisplay.discountText}
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-xl font-extrabold text-primary sm:text-2xl">
+                  {storefront.offerDisplay.title}
+                </h2>
+                {storefront.offerDisplay.description && (
+                  <p className="text-sm text-secondary">
+                    {storefront.offerDisplay.description}
+                  </p>
+                )}
+              </div>
+              <Link
+                href={storefront.offerDisplay.ctaHref || "/explore?discounted=true"}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition hover:bg-accent-hover"
+              >
+                {storefront.offerDisplay.ctaLabel || "Explore Offers"}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </section>
+          )}
+        </>
         );
       }
 
@@ -462,12 +518,22 @@ export default function Home() {
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               {PLATFORMS.map((p) => {
                 const Icon = p.icon;
+                const isComingSoon =
+                  (p.name === "Xbox" &&
+                    storefront?.comingSoonPlatforms?.xbox !== false) ||
+                  (p.name === "Subscriptions" &&
+                    storefront?.comingSoonPlatforms?.subscriptions !== false);
                 return (
                   <Link
                     key={p.name}
                     href={p.href}
-                    className="group flex flex-col justify-between rounded-xl border border-glass-border bg-card p-5 transition hover:border-accent hover:bg-elevated"
+                    className="group relative flex flex-col justify-between rounded-xl border border-glass-border bg-card p-5 transition hover:border-accent hover:bg-elevated"
                   >
+                    {isComingSoon && (
+                      <span className="absolute right-3 top-3 rounded-full border border-accent/40 bg-accent/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">
+                        Coming Soon
+                      </span>
+                    )}
                     <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-accent/15 text-accent">
                       <Icon className="h-5 w-5" />
                     </div>
@@ -579,20 +645,52 @@ export default function Home() {
         if (spotlightGames.length === 0) return null;
         return (
           <section key="spotlight" aria-label="Featured spotlight">
-            <div className="mb-5 flex items-center justify-between gap-3">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-accent" />
                 <h2 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
                   {section.heading || "Featured Spotlight"}
                 </h2>
               </div>
-              <Link
-                href="/explore?featured=true"
-                className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
-              >
-                Explore all
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  role="group"
+                  aria-label="Toggle between PC and PlayStation games"
+                  className="inline-flex rounded-xl border border-glass-border bg-card p-1 text-xs font-semibold"
+                >
+                  {[
+                    { value: "all", label: "All" },
+                    { value: "PC", label: "PC Games" },
+                    { value: "PlayStation", label: "PS4 / PS5" },
+                  ].map((tab) => (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      onClick={() => setHomePlatform(tab.value)}
+                      className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
+                        homePlatform === tab.value
+                          ? "bg-accent text-white"
+                          : "text-secondary hover:text-primary"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <Link
+                  href={
+                    homePlatform === "all"
+                      ? "/explore?featured=true"
+                      : `/explore?platform=${encodeURIComponent(homePlatform)}`
+                  }
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline"
+                >
+                  Explore {homePlatform === "all" ? "all" : homePlatform}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
             </div>
 
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

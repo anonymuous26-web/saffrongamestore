@@ -2,9 +2,9 @@ import Link from "next/link";
 import { ShieldCheck, Lock, Server, KeyRound, EyeOff } from "lucide-react";
 
 export const metadata = {
-  title: "Data Security | Nexus Gaming Marketplace",
+  title: "Data Security | Saffron Game Store",
   description:
-    "How Nexus Gaming Marketplace protects your account, sessions, orders, and personal data.",
+    "How Saffron Game Store protects your account, sessions, orders, and personal data.",
 };
 
 export default function DataSecurityPage() {
@@ -18,7 +18,7 @@ export default function DataSecurityPage() {
           Data Security &amp; Infrastructure Protection
         </h1>
         <p className="mb-8 text-sm leading-7 text-secondary">
-          Nexus Gaming Marketplace implements defense-in-depth safeguards
+          Saffron Game Store implements defense-in-depth safeguards
           aligned with the Digital Personal Data Protection (DPDP) Act, 2023.
         </p>
 

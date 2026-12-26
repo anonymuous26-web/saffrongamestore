@@ -21,6 +21,7 @@ import {
   PanelLeftClose,
   Megaphone,
   Package,
+  Boxes,
   HelpCircle,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -41,6 +42,11 @@ const NAVIGATION = [
     label: "Games",
     href: "/admin/games",
     icon: Gamepad2,
+  },
+  {
+    label: "Inventory",
+    href: "/admin/inventory",
+    icon: Boxes,
   },
   {
     label: "Master Coupons",
@@ -72,6 +78,9 @@ const NAVIGATION = [
 function getActiveNavigation(pathname) {
   if (pathname.startsWith("/admin/games")) {
     return { label: "Games", href: "/admin/games" };
+  }
+  if (pathname.startsWith("/admin/inventory")) {
+    return { label: "Inventory", href: "/admin/inventory" };
   }
   if (pathname.startsWith("/admin/coupons")) {
     return { label: "Master Coupons", href: "/admin/coupons" };
@@ -353,7 +362,7 @@ export default function AdminLayout({ children }) {
 
           <span className="min-w-0">
             <span className="block truncate text-base font-bold text-accent">
-              Nexus Admin
+              Saffron Admin
             </span>
             <span className="block text-xs text-secondary">
               Control panel
@@ -466,7 +475,7 @@ export default function AdminLayout({ children }) {
 
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-accent">
-              Nexus Admin
+              Saffron Admin
             </p>
             <p className="truncate text-xs text-secondary">
               {activeNavigation.label}
@@ -516,7 +525,7 @@ export default function AdminLayout({ children }) {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[10px] font-semibold tracking-[0.2em] text-accent sm:text-xs">
-                    NEXUS GAMING MARKETPLACE
+                    SAFFRON GAME STORE
                   </p>
 
                   <h1 className="mt-2 break-words text-2xl font-bold tracking-tight sm:text-3xl">

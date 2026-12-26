@@ -513,6 +513,10 @@ export default function AdminGames() {
 
                     <div className="flex flex-wrap justify-between gap-2 text-sm">
                       <div className="flex flex-wrap items-center gap-3">
+                        <span className="rounded bg-elevated px-2 py-0.5 text-xs font-semibold text-primary border border-glass-border">
+                          {game.platform || "PC"}
+                          {game.edition ? ` · ${game.edition}` : ""}
+                        </span>
                         <span className="font-medium">
                           ₹{Number(game.price || 0).toLocaleString("en-IN")}
                         </span>
