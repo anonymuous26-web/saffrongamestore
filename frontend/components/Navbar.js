@@ -62,6 +62,7 @@ export default function Navbar() {
   const {
     currentUser,
     isAdmin,
+    authError,
     loginWithGoogle,
     loginWithGoogleRedirect,
     logout,
@@ -676,12 +677,12 @@ export default function Navbar() {
           </nav>
         </div>
       )}
-      {authNotice && (
+      {(authNotice || authError) && (
         <div
           role="alert"
           className="border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-center text-xs text-red-200"
         >
-          <span>{authNotice}</span>
+          <span>{authNotice || authError}</span>
           <button
             type="button"
             onClick={() => loginWithGoogleRedirect?.()}

@@ -13,6 +13,21 @@ const nextConfig = {
       },
     ],
   },
+  async rewrites() {
+    const authHost =
+      process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
+      "nexusgamingmarketplace.firebaseapp.com";
+    return [
+      {
+        source: "/__/auth/:path*",
+        destination: `https://${authHost}/__/auth/:path*`,
+      },
+      {
+        source: "/__/firebase/init.json",
+        destination: `https://${authHost}/__/firebase/init.json`,
+      },
+    ];
+  },
   async headers() {
     return [
       {
