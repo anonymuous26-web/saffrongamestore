@@ -500,10 +500,27 @@ export default function AdminOrdersPage() {
                     </p>
                   </div>
 
-                  <span className="inline-flex items-center gap-2 rounded-full bg-yellow-500/10 px-3 py-1.5 text-sm text-yellow-300">
-                    <Clock3 className="h-4 w-4" aria-hidden="true" />
-                    Awaiting verification
-                  </span>
+                  {order.paymentStatus === "verified" || order.status === "Verified" ? (
+                    <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1.5 text-sm text-emerald-300">
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      Verified
+                    </span>
+                  ) : order.paymentStatus === "rejected" || order.status === "Rejected" ? (
+                    <span className="inline-flex items-center gap-2 rounded-full bg-red-500/15 px-3 py-1.5 text-sm text-red-300">
+                      <XCircle className="h-4 w-4" aria-hidden="true" />
+                      Rejected
+                    </span>
+                  ) : order.paymentStatus === "cancelled" || order.status === "Cancelled" ? (
+                    <span className="inline-flex items-center gap-2 rounded-full bg-zinc-500/15 px-3 py-1.5 text-sm text-secondary">
+                      <XCircle className="h-4 w-4" aria-hidden="true" />
+                      Cancelled
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 rounded-full bg-yellow-500/10 px-3 py-1.5 text-sm text-yellow-300">
+                      <Clock3 className="h-4 w-4" aria-hidden="true" />
+                      Awaiting verification
+                    </span>
+                  )}
                 </div>
 
                 <div className="mt-5 grid gap-4 rounded-lg border border-glass-border/50 p-4 text-sm sm:grid-cols-2">
@@ -630,7 +647,7 @@ export default function AdminOrdersPage() {
                           placeholder="Setup instructions for the customer..."
                           className="w-full rounded-lg border border-glass-border bg-card p-2 text-primary"
                         />
-                        <div className="pt-1">
+                        <div className="flex flex-wrap gap-2 pt-1">
                           <button
                             type="button"
                             disabled={isBusy || Boolean(busyId)}
@@ -640,7 +657,17 @@ export default function AdminOrdersPage() {
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                             {isBusy
                               ? "Verifying & Saving…"
-                              : "Verify Payment & Save Delivery Details"}
+                              : "Submit & Verify Payment"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy || Boolean(busyId)}
+                            onClick={() => handleDecision(order, "reject")}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            Reject Order
                           </button>
                         </div>
                       </div>
@@ -680,8 +707,22 @@ export default function AdminOrdersPage() {
                         onClick={() => handleUpdateOtp(order)}
                         className="cursor-pointer rounded-lg bg-accent px-3.5 py-1.5 font-bold text-white transition hover:bg-accent-hover disabled:opacity-50"
                       >
-                        {otpBusyId === order.id ? "Saving..." : "Update OTP"}
+                        {otpBusyId === order.id ? "Saving..." : "Submit OTP"}
                       </button>
+                      {(otpDrafts[order.id] !== undefined
+                        ? otpDrafts[order.id]
+                        : order.currentOtp || ""
+                      ).trim() !== "" && (
+                        <button
+                          type="button"
+                          disabled={isBusy || Boolean(busyId)}
+                          onClick={() => handleDecision(order, "reject")}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white transition hover:bg-red-500 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Reject Order
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

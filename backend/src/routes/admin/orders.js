@@ -369,7 +369,10 @@ router.patch("/:orderId", async (req, res) => {
       }
 
       const order = snap.data();
-      if (order.paymentStatus === "verified" || order.status === "Verified") {
+      if (
+        decision === "approve" &&
+        (order.paymentStatus === "verified" || order.status === "Verified")
+      ) {
         throw Object.assign(
           new Error("This order has already been marked verified."),
           { status: 409 }
