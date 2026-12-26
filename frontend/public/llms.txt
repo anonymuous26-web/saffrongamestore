@@ -1,13 +1,13 @@
 # Saffron Game Store
 
-> Digital PC, PlayStation, Xbox, and subscription game store in India with INR pricing, manual UPI verification, and order-linked support.
+> Digital PC and PlayStation game store in India with INR pricing, manual UPI verification, and order-linked support.
 
 ## Public Pages
-- [Home](https://nexusgaming.in/): Featured campaigns, platforms, deals, spotlight, new arrivals, genres, and setup guides.
-- [Explore Catalogue](https://nexusgaming.in/explore): Full searchable and filterable game catalogue (supports short names like "GTA V", "RDR2", "CoD").
-- [FAQs & Support](https://nexusgaming.in/support): Searchable help articles and order-linked support tickets.
-- [Contact & Grievance Officer](https://nexusgaming.in/contact): WhatsApp support and DPDP Act 2023 Grievance Officer (Mon–Sat, 10 AM – 7 PM IST).
-- [Privacy Policy (DPDP Act 2023)](https://nexusgaming.in/privacy-policy)
-- [Terms of Service](https://nexusgaming.in/terms)
-- [Refund Policy](https://nexusgaming.in/refund-policy)
-- [Data Security](https://nexusgaming.in/data-security)
+- [Home](https://saffrongamestore.vercel.app/): Featured campaigns, platforms, deals, spotlight, new arrivals, genres, and setup guides.
+- [Explore Catalogue](https://saffrongamestore.vercel.app/explore): Full searchable and filterable game catalogue (supports short names like "GTA V", "RDR2", "CoD").
+- [FAQs & Support](https://saffrongamestore.vercel.app/support): Searchable help articles and order-linked support tickets.
+- [Contact & Grievance Officer](https://saffrongamestore.vercel.app/contact): WhatsApp support and DPDP Act 2023 Grievance Officer (Mon–Sat, 10 AM – 7 PM IST).
+- [Privacy Policy (DPDP Act 2023)](https://saffrongamestore.vercel.app/privacy-policy)
+- [Terms of Service](https://saffrongamestore.vercel.app/terms)
+- [Refund Policy](https://saffrongamestore.vercel.app/refund-policy)
+- [Data Security](https://saffrongamestore.vercel.app/data-security)

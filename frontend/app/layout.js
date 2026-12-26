@@ -12,7 +12,7 @@ import DebugGuard from "@/components/DebugGuard";
 import "./globals.css";
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://nexusgaming.in";
+  process.env.NEXT_PUBLIC_SITE_URL || "https://saffrongamestore.vercel.app";
 
 export const metadata = {
   metadataBase: new URL(SITE_URL),
@@ -22,6 +22,27 @@ export const metadata = {
   },
   description:
     "Discover and purchase digital PC, PlayStation, and Xbox game editions in INR with server-verified UPI checkout and dedicated support.",
+  keywords: [
+    "Saffron Game Store",
+    "buy PC games India",
+    "PlayStation digital games INR",
+    "PS5 games India",
+    "UPI game store",
+    "digital game keys India",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "16x16" },
@@ -52,9 +73,25 @@ export const viewport = {
 };
 
 export default function RootLayout({ children }) {
+  const websiteJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Saffron Game Store",
+    url: SITE_URL,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${SITE_URL}/explore?search={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
     <html lang="en">
       <body className="flex min-h-screen flex-col bg-background text-primary">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+        />
         <AuthProvider>
           <CartProvider>
             <MaintenanceGate>
