@@ -29,8 +29,9 @@ jobs:
       - name: Run backend integration tests
         env:
           NODE_ENV: test
-          FIREBASE_SERVICE_ACCOUNT_KEY: '{"project_id":"test-project","client_email":"test@test-project.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\nMzEfYyjiWA4R4/M2bS1+fWIcPm15A3/q1Y7a4Y0yQ1y4n1x9c7S1f6Q1x9c7S1f6\nQ1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9\nc7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1\nf6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1\nx9c7S1f6Q1x9c7S1f6Q1x9c7S1f6Q1x9c7S1f6AgMBAAECggEAHQ==\n-----END PRIVATE KEY-----\n"}'
-        run: npm --prefix backend test
+        run: |
+          KEY=$(node -e "const { generateKeyPairSync } = require('crypto'); const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }); console.log(JSON.stringify({ project_id: 'test-project', client_email: 'test@test-project.iam.gserviceaccount.com', private_key: privateKey }));")
+          FIREBASE_SERVICE_ACCOUNT_KEY="$KEY" npm --prefix backend test
 
       - name: Install frontend dependencies
         run: npm --prefix frontend ci
