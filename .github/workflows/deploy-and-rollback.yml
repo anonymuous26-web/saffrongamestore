@@ -50,7 +50,7 @@ jobs:
           '
 
       - name: Install frontend dependencies
-        run: npm --prefix frontend ci
+        run: npm --prefix frontend install --no-audit --no-fund
 
       - name: Build frontend production bundle
         env:
