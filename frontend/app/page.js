@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   onSnapshot,
@@ -93,6 +93,8 @@ export default function Home() {
 
   const [slideIndex, setSlideIndex] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+  const heroDragStartX = useRef(null);
+  const heroDragging = useRef(false);
   const [helpTab, setHelpTab] = useState("pc");
   const [homePlatform, setHomePlatform] = useState("all");
 
@@ -318,14 +320,38 @@ export default function Home() {
             <div
               tabIndex={0}
               onMouseEnter={() => setHeroPaused(true)}
-              onMouseLeave={() => setHeroPaused(false)}
+              onMouseLeave={() => {
+                setHeroPaused(false);
+                heroDragStartX.current = null;
+                heroDragging.current = false;
+              }}
               onFocus={() => setHeroPaused(true)}
               onBlur={() => setHeroPaused(false)}
+              onPointerDown={(e) => {
+                if (e.target.closest("a, button")) return;
+                heroDragStartX.current = e.clientX;
+                heroDragging.current = true;
+              }}
+              onPointerUp={(e) => {
+                if (!heroDragging.current || heroDragStartX.current === null) return;
+                const dx = e.clientX - heroDragStartX.current;
+                heroDragStartX.current = null;
+                heroDragging.current = false;
+                if (Math.abs(dx) >= 40) {
+                  if (dx < 0) nextSlide();
+                  else prevSlide();
+                }
+              }}
+              onPointerCancel={() => {
+                heroDragStartX.current = null;
+                heroDragging.current = false;
+              }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowRight") nextSlide();
                 if (e.key === "ArrowLeft") prevSlide();
               }}
-              className={`relative overflow-hidden rounded-2xl border border-glass-border bg-card ${
+              style={{ touchAction: "pan-y" }}
+              className={`relative select-none overflow-hidden rounded-2xl border border-glass-border bg-card cursor-grab active:cursor-grabbing ${
                 sideTiles.length > 0 ? "lg:col-span-8" : "lg:col-span-12"
               }`}
             >
@@ -334,6 +360,7 @@ export default function Home() {
                   <img
                     src={currentSlide.imageUrl}
                     alt={currentSlide.title}
+                    draggable={false}
                     loading={slideIndex === 0 ? "eager" : "lazy"}
                     decoding="async"
                     className="h-full w-full object-cover"
