@@ -241,7 +241,7 @@ export default function Navbar() {
               <img
                 src="/logo-mark.png"
                 alt="Saffron Game Store logo"
-                className="h-8 w-8 shrink-0 rounded-lg bg-white/95 object-contain p-0.5 sm:h-9 sm:w-9"
+                className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
               />
               <span className="truncate">
                 SAFFRON<span className="text-accent">STORE</span>

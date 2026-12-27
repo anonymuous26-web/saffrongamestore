@@ -28,7 +28,7 @@ export default function Footer() {
               <img
                 src="/logo-mark.png"
                 alt="Saffron Game Store logo"
-                className="h-8 w-8 rounded-lg bg-white/95 object-contain p-0.5"
+                className="h-8 w-8 object-contain"
               />
               SAFFRON<span className="text-accent">STORE</span>
             </Link>
