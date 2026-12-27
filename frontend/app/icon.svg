@@ -1,9 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#0B0B0D" />
-  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#FF6A00" stroke-width="3" />
-  <path
-    d="M42.5 23.5c0-3.8-4.2-6.5-10.5-6.5-6.5 0-10.5 3-10.5 7.2 0 4.3 3.7 6.3 10.6 7.5 4.8.8 6.4 1.8 6.4 3.6 0 2-2.2 3.3-6 3.3-4.1 0-6.8-1.4-7.4-4h-6.4c.6 5.8 5.6 9.4 13.7 9.4 7.7 0 12.6-3.4 12.6-8.7 0-4.7-3.4-7.1-10.4-8.3-4.9-.8-6.6-1.6-6.6-3.3 0-1.6 1.7-2.7 4.6-2.7 3.2 0 5.3 1.1 5.9 3.2h4z"
-    fill="#F5F5F5"
-  />
-  <circle cx="48" cy="16" r="4" fill="#FF6A00" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="sTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFA500" />
+      <stop offset="50%" stop-color="#FF7A00" />
+      <stop offset="100%" stop-color="#FF4500" />
+    </linearGradient>
+    <linearGradient id="sMid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFB800" />
+      <stop offset="45%" stop-color="#FF6A00" />
+      <stop offset="100%" stop-color="#D93800" />
+    </linearGradient>
+    <linearGradient id="sBot" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF4500" />
+      <stop offset="100%" stop-color="#E65100" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(8, 8) scale(0.09375)">
+    <path d="M256 96 H416 L360 152 H244 C202 152 174 176 174 206 L112 206 C112 142 172 96 256 96 Z" fill="url(#sTop)" />
+    <path d="M174 206 L318 292 C352 312 364 344 348 378 C332 412 292 426 248 426 L296 382 C312 368 310 344 286 330 L124 234 L174 206 Z" fill="url(#sMid)" />
+    <path d="M244 178 H312 L378 218 C406 236 416 266 402 298 C392 320 374 334 352 340 C366 318 364 290 342 274 L244 214 V178 Z" fill="url(#sTop)" />
+    <path d="M96 416 H256 L298 374 H152 L96 416 Z" fill="url(#sBot)" />
+  </g>
 </svg>
