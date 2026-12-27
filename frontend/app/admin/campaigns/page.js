@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Save, Plus, Trash2, ArrowUp, ArrowDown, Sparkles, Upload } from "lucide-react";
+import { Save, Plus, Trash2, ArrowUp, ArrowDown, Sparkles, Upload, Ban } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl } from "@/lib/api";
 import { uploadAdminImageToCloudinary } from "@/lib/cloudinaryUpload";
+import { SEASONAL_FESTIVALS, SEASONAL_MAP } from "@/lib/seasonal";
 
 export default function AdminCampaignsPage() {
   const { firebaseUser, getIdToken } = useAuth();
@@ -12,6 +13,8 @@ export default function AdminCampaignsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingSlideIdx, setUploadingSlideIdx] = useState(null);
+  const [previewViewport, setPreviewViewport] = useState("desktop");
+  const [previewIdx, setPreviewIdx] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -59,8 +62,37 @@ export default function AdminCampaignsPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not save settings.");
       setMessage("Storefront campaigns and layout saved.");
+      await loadConfig();
     } catch (err) {
       setError(err?.message || "Save failed.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDisableAllSeasonal() {
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const token = getIdToken
+        ? await getIdToken()
+        : await firebaseUser?.getIdToken();
+      if (!token) throw new Error("Sign in required.");
+      const res = await fetch(apiUrl("/api/admin/storefront"), {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ disableAllSeasonal: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not disable seasonal effects.");
+      setMessage("All seasonal effects have been disabled.");
+      await loadConfig();
+    } catch (err) {
+      setError(err?.message || "Disable failed.");
     } finally {
       setSaving(false);
     }
@@ -175,41 +207,6 @@ export default function AdminCampaignsPage() {
             placeholder="Message shown to visitors while site is under maintenance"
             className="rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary"
           />
-        </div>
-
-        <div className="flex flex-wrap gap-4 border-t border-glass-border pt-3 text-xs font-semibold text-primary">
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={config.comingSoonPlatforms?.xbox !== false}
-              onChange={(e) =>
-                setConfig({
-                  ...config,
-                  comingSoonPlatforms: {
-                    ...(config.comingSoonPlatforms || {}),
-                    xbox: e.target.checked,
-                  },
-                })
-              }
-            />
-            Show &ldquo;Coming Soon&rdquo; for Xbox
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={config.comingSoonPlatforms?.subscriptions !== false}
-              onChange={(e) =>
-                setConfig({
-                  ...config,
-                  comingSoonPlatforms: {
-                    ...(config.comingSoonPlatforms || {}),
-                    subscriptions: e.target.checked,
-                  },
-                })
-              }
-            />
-            Show &ldquo;Coming Soon&rdquo; for Subscriptions
-          </label>
         </div>
       </section>
 
@@ -366,10 +363,12 @@ export default function AdminCampaignsPage() {
               className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
             >
               <option value="none">Off (Normal Storefront)</option>
-              <option value="christmas">Christmas (Snowfall)</option>
-              <option value="new_year">New Year (Firecrackers &amp; Sprinklers)</option>
-              <option value="holi">Holi (Click-to-Burst Balloons &amp; Colors)</option>
-              <option value="diwali">Diwali (Firecrackers &amp; Matchstick Diyas)</option>
+              <option value="christmas">Christmas (Dec 24–26 / Snowfall &amp; Frost)</option>
+              <option value="new_year">New Year (Dec 31–Jan 2 / Burst &amp; Countdown)</option>
+              <option value="diwali">Diwali (Diyas, Rangoli &amp; Golden Sparkles)</option>
+              <option value="holi">Holi (Powder Edge Accents &amp; Color Particles)</option>
+              <option value="navratri">Navratri (Dandiya Border &amp; Garba Glow)</option>
+              <option value="eid">Eid (Crescent, Stars &amp; Lanterns)</option>
             </select>
           </div>
 
@@ -378,7 +377,7 @@ export default function AdminCampaignsPage() {
               Effect Intensity
             </label>
             <select
-              value={config.festivalEffects?.intensity || "festive"}
+              value={config.festivalEffects?.intensity || "subtle"}
               onChange={(e) =>
                 setConfig({
                   ...config,
@@ -390,9 +389,9 @@ export default function AdminCampaignsPage() {
               }
               className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
             >
-              <option value="subtle">Subtle (Lightest)</option>
-              <option value="festive">Festive (Recommended)</option>
-              <option value="celebration">Celebration (High)</option>
+              <option value="subtle">Subtle (Default)</option>
+              <option value="standard">Standard</option>
+              <option value="static">Static (No Particles)</option>
             </select>
           </div>
 
@@ -574,6 +573,399 @@ export default function AdminCampaignsPage() {
             />
           </div>
         </div>
+      </section>
+
+      {/* Scheduled Seasonal Campaigns Engine */}
+      <section className="space-y-4 rounded-2xl border border-glass-border bg-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-primary">
+              Scheduled Seasonal Effects
+            </h2>
+            <p className="text-xs text-secondary">
+              Schedule Christmas, New Year, Diwali, Holi, Navratri, or Eid with
+              priority overlap resolution and admin-only preview.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDisableAllSeasonal}
+              disabled={saving}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-50"
+            >
+              <Ban className="h-3.5 w-3.5" />
+              Disable all seasonal effects
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  seasonalCampaigns: [
+                    ...(config.seasonalCampaigns || []),
+                    {
+                      id: `seasonal-${Date.now()}`,
+                      festivalType: "christmas",
+                      displayName: "Christmas",
+                      enabled: true,
+                      mode: "preview",
+                      useRecurringDates: true,
+                      startAt: "",
+                      endAt: "",
+                      timezone: "Asia/Kolkata",
+                      priority: 10,
+                      intensity: "subtle",
+                      greetingText: "",
+                      heroDecoration: true,
+                      announcementDecoration: true,
+                      homepageParticles: true,
+                      showCountdown: false,
+                      eidOccasion: "",
+                      collectionHref: "",
+                      status: "preview",
+                    },
+                  ],
+                })
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white transition hover:bg-accent-hover"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Seasonal Campaign
+            </button>
+          </div>
+        </div>
+
+        {(config.seasonalCampaigns || []).length === 0 ? (
+          <p className="rounded-xl border border-glass-border bg-background p-4 text-xs text-secondary">
+            No scheduled seasonal campaigns configured. Click &ldquo;Add Seasonal Campaign&rdquo; to schedule a festival or test one in admin-only preview mode.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {(config.seasonalCampaigns || []).map((camp, idx) => {
+              const festMeta = SEASONAL_MAP[camp.festivalType] || SEASONAL_FESTIVALS[0];
+              const isRecurringCapable =
+                camp.festivalType === "christmas" ||
+                camp.festivalType === "new_year";
+              const statusColors = {
+                active: "border-success/40 bg-success/10 text-success",
+                scheduled: "border-accent/40 bg-accent/10 text-accent",
+                preview: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+                expired: "border-glass-border bg-elevated text-secondary",
+                disabled: "border-danger/30 bg-danger/10 text-danger",
+              };
+              const statusLabel = camp.status || (camp.mode === "preview" ? "preview" : camp.enabled ? "scheduled" : "disabled");
+
+              const updateCamp = (patch) => {
+                const next = [...(config.seasonalCampaigns || [])];
+                next[idx] = { ...next[idx], ...patch };
+                setConfig({ ...config, seasonalCampaigns: next });
+              };
+
+              return (
+                <div
+                  key={camp.id || idx}
+                  className="space-y-3 rounded-xl border border-glass-border bg-background p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: festMeta.accent }}
+                      />
+                      <span className="text-sm font-bold text-primary">
+                        {camp.displayName || festMeta.label}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          statusColors[statusLabel] || statusColors.disabled
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewIdx(idx)}
+                        className="rounded-md border border-glass-border px-2.5 py-1 text-xs font-semibold text-primary hover:border-accent"
+                      >
+                        Preview Card
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = (config.seasonalCampaigns || []).filter(
+                            (_, i) => i !== idx
+                          );
+                          setConfig({ ...config, seasonalCampaigns: next });
+                        }}
+                        aria-label="Remove seasonal campaign"
+                        className="rounded-md p-1.5 text-danger hover:bg-danger/10"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Festival
+                      </label>
+                      <select
+                        value={camp.festivalType}
+                        onChange={(e) => {
+                          const f = e.target.value;
+                          updateCamp({
+                            festivalType: f,
+                            displayName: SEASONAL_MAP[f]?.label || f,
+                            useRecurringDates:
+                              f === "christmas" || f === "new_year",
+                          });
+                        }}
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary"
+                      >
+                        {SEASONAL_FESTIVALS.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label} ({f.datesHint})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Mode
+                      </label>
+                      <select
+                        value={camp.mode || "auto"}
+                        onChange={(e) =>
+                          updateCamp({
+                            mode: e.target.value,
+                            enabled: e.target.value !== "off",
+                          })
+                        }
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary"
+                      >
+                        <option value="auto">Auto (Scheduled)</option>
+                        <option value="preview">Preview (Admin Only)</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Intensity
+                      </label>
+                      <select
+                        value={camp.intensity || "subtle"}
+                        onChange={(e) =>
+                          updateCamp({ intensity: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary"
+                      >
+                        <option value="subtle">Subtle (Default)</option>
+                        <option value="standard">Standard</option>
+                        <option value="static">Static</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Priority
+                      </label>
+                      <input
+                        type="number"
+                        value={camp.priority ?? 10}
+                        onChange={(e) =>
+                          updateCamp({ priority: Number(e.target.value) || 0 })
+                        }
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Start Date &amp; Time ({camp.timezone || "Asia/Kolkata"})
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={(camp.startAt || "").slice(0, 16)}
+                        disabled={isRecurringCapable && camp.useRecurringDates}
+                        onChange={(e) => updateCamp({ startAt: e.target.value })}
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        End Date &amp; Time ({camp.timezone || "Asia/Kolkata"})
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={(camp.endAt || "").slice(0, 16)}
+                        disabled={isRecurringCapable && camp.useRecurringDates}
+                        onChange={(e) => updateCamp({ endAt: e.target.value })}
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Greeting Override
+                      </label>
+                      <input
+                        value={camp.greetingText || ""}
+                        onChange={(e) =>
+                          updateCamp({ greetingText: e.target.value })
+                        }
+                        placeholder={festMeta.defaultGreeting}
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary"
+                      />
+                    </div>
+                  </div>
+
+                  {camp.festivalType === "eid" && (
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
+                        Eid Occasion (Optional)
+                      </label>
+                      <input
+                        value={camp.eidOccasion || ""}
+                        onChange={(e) =>
+                          updateCamp({ eidOccasion: e.target.value })
+                        }
+                        placeholder="e.g. Eid al-Fitr or Eid al-Adha"
+                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary sm:max-w-xs"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-4 pt-1 text-xs text-primary">
+                    {isRecurringCapable && (
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(camp.useRecurringDates)}
+                          onChange={(e) =>
+                            updateCamp({ useRecurringDates: e.target.checked })
+                          }
+                        />
+                        Use recurring annual dates
+                      </label>
+                    )}
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={camp.heroDecoration !== false}
+                        onChange={(e) =>
+                          updateCamp({ heroDecoration: e.target.checked })
+                        }
+                      />
+                      Hero frame
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={camp.announcementDecoration !== false}
+                        onChange={(e) =>
+                          updateCamp({ announcementDecoration: e.target.checked })
+                        }
+                      />
+                      Announcement motif
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={camp.homepageParticles !== false}
+                        onChange={(e) =>
+                          updateCamp({ homepageParticles: e.target.checked })
+                        }
+                      />
+                      Homepage particles
+                    </label>
+                    {camp.festivalType === "new_year" && (
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(camp.showCountdown)}
+                          onChange={(e) =>
+                            updateCamp({ showCountdown: e.target.checked })
+                          }
+                        />
+                        Midnight countdown
+                      </label>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Admin Desktop / Mobile Preview */}
+            {(config.seasonalCampaigns || [])[previewIdx] && (
+              <div className="rounded-xl border border-glass-border bg-background p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-secondary">
+                    Admin Preview —{" "}
+                    {SEASONAL_MAP[
+                      config.seasonalCampaigns[previewIdx].festivalType
+                    ]?.label || "Seasonal"}
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewViewport("desktop")}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                        previewViewport === "desktop"
+                          ? "bg-accent text-white"
+                          : "border border-glass-border text-secondary"
+                      }`}
+                    >
+                      Desktop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewViewport("mobile")}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                        previewViewport === "mobile"
+                          ? "bg-accent text-white"
+                          : "border border-glass-border text-secondary"
+                      }`}
+                    >
+                      Mobile
+                    </button>
+                  </div>
+                </div>
+                <div
+                  className={`mx-auto rounded-xl border border-glass-border bg-card p-4 transition-all ${
+                    previewViewport === "mobile" ? "max-w-xs" : "w-full"
+                  }`}
+                  style={{
+                    borderColor: `${
+                      SEASONAL_MAP[
+                        config.seasonalCampaigns[previewIdx].festivalType
+                      ]?.accent || "#FF6A00"
+                    }55`,
+                  }}
+                >
+                  <p className="text-xs font-semibold text-primary">
+                    {config.seasonalCampaigns[previewIdx].greetingText ||
+                      SEASONAL_MAP[
+                        config.seasonalCampaigns[previewIdx].festivalType
+                      ]?.defaultGreeting}
+                  </p>
+                  <p className="mt-1 text-[11px] text-secondary">
+                    Intensity: {config.seasonalCampaigns[previewIdx].intensity} •
+                    Mode: {config.seasonalCampaigns[previewIdx].mode}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Announcement Strip */}

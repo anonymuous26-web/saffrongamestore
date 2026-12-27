@@ -540,8 +540,6 @@ export default function GameForm({
               >
                 <option value="PC">PC</option>
                 <option value="PlayStation">PlayStation</option>
-                <option value="Xbox">Xbox</option>
-                <option value="Subscriptions">Subscriptions</option>
               </select>
             </div>
             <div>

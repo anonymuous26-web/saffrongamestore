@@ -11,7 +11,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import {
-  Gamepad2,
   Search,
   Heart,
   User,
@@ -239,9 +238,11 @@ export default function Navbar() {
               href="/"
               className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm font-extrabold tracking-tight text-primary sm:gap-2.5 sm:text-lg"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white sm:h-9 sm:w-9">
-                <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5" />
-              </span>
+              <img
+                src="/logo-mark.png"
+                alt="Saffron Game Store logo"
+                className="h-8 w-8 shrink-0 rounded-lg bg-white/95 object-contain p-0.5 sm:h-9 sm:w-9"
+              />
               <span className="truncate">
                 SAFFRON<span className="text-accent">STORE</span>
               </span>

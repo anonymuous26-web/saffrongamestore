@@ -17,6 +17,11 @@ import {
   getCircuitBreaker,
 } from "../src/lib/circuitBreaker.js";
 import { enqueueJob, getQueueStats } from "../src/lib/jobQueue.js";
+import {
+  getCampaignStatus,
+  resolveActiveSeasonalCampaign,
+  validateCampaign,
+} from "../src/lib/seasonalEngine.js";
 
 function startServer(expressApp) {
   return new Promise((resolve) => {
@@ -313,6 +318,121 @@ test("Webhook endpoint enforces HMAC-SHA256 signature verification", async () =>
   } finally {
     if (prevSecret === undefined) delete process.env.WEBHOOK_SECRET;
     else process.env.WEBHOOK_SECRET = prevSecret;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Seasonal engine handles recurring Dec-Jan boundary, overlap priority, validation, and admin-only preview", async () => {
+  const xmas = {
+    id: "xmas-2026",
+    festivalType: "christmas",
+    enabled: true,
+    mode: "auto",
+    useRecurringDates: true,
+    timezone: "Asia/Kolkata",
+    priority: 10,
+  };
+  const newYear = {
+    id: "ny-2027",
+    festivalType: "new_year",
+    enabled: true,
+    mode: "auto",
+    useRecurringDates: true,
+    timezone: "Asia/Kolkata",
+    priority: 10,
+    showCountdown: true,
+  };
+
+  // Dec 25, 2026 12:00 IST -> Christmas active
+  const xmasNow = new Date("2026-12-25T06:30:00Z");
+  assert.equal(getCampaignStatus(xmas, xmasNow), "active");
+  assert.equal(resolveActiveSeasonalCampaign([xmas, newYear], xmasNow)?.id, "xmas-2026");
+
+  // Jan 1, 2027 10:00 IST -> New Year active across year boundary; recurring xmas is scheduled for Dec 2027, fixed 2026 xmas is expired
+  const nyNow = new Date("2027-01-01T04:30:00Z");
+  assert.equal(getCampaignStatus(newYear, nyNow), "active");
+  assert.equal(getCampaignStatus(xmas, nyNow), "scheduled");
+  assert.equal(
+    getCampaignStatus(
+      {
+        ...xmas,
+        useRecurringDates: false,
+        startAt: "2026-12-24T00:00",
+        endAt: "2026-12-26T23:59",
+      },
+      nyNow
+    ),
+    "expired"
+  );
+  assert.equal(resolveActiveSeasonalCampaign([xmas, newYear], nyNow)?.id, "ny-2027");
+
+  // Overlap resolution by priority, and preview excluded for public
+  const diwaliLow = {
+    id: "diwali-low",
+    festivalType: "diwali",
+    enabled: true,
+    mode: "auto",
+    startAt: "2026-11-01T00:00",
+    endAt: "2026-11-10T23:59",
+    timezone: "Asia/Kolkata",
+    priority: 5,
+  };
+  const navratriHigh = {
+    id: "navratri-high",
+    festivalType: "navratri",
+    enabled: true,
+    mode: "auto",
+    startAt: "2026-11-01T00:00",
+    endAt: "2026-11-10T23:59",
+    timezone: "Asia/Kolkata",
+    priority: 20,
+  };
+  const eidPreview = {
+    id: "eid-preview",
+    festivalType: "eid",
+    enabled: true,
+    mode: "preview",
+    startAt: "2026-11-01T00:00",
+    endAt: "2026-11-10T23:59",
+    timezone: "Asia/Kolkata",
+    priority: 99,
+  };
+
+  const overlapNow = new Date("2026-11-05T10:00:00Z");
+  assert.equal(
+    resolveActiveSeasonalCampaign([diwaliLow, navratriHigh, eidPreview], overlapNow)?.id,
+    "navratri-high"
+  );
+  assert.equal(
+    resolveActiveSeasonalCampaign([diwaliLow, navratriHigh, eidPreview], overlapNow, {
+      includePreviewId: "eid-preview",
+    })?.id,
+    "eid-preview"
+  );
+
+  // Validation rejects missing or inverted dates for configurable festivals
+  assert.ok(validateCampaign({ festivalType: "holi", displayName: "Holi", enabled: true, mode: "auto" }));
+  assert.ok(
+    validateCampaign({
+      festivalType: "diwali",
+      displayName: "Diwali",
+      enabled: true,
+      mode: "auto",
+      startAt: "2026-11-10T10:00",
+      endAt: "2026-11-09T10:00",
+    })
+  );
+
+  // Admin storefront write rejects unauthenticated requests
+  const { server, baseUrl } = await startServer(app);
+  try {
+    const res = await fetch(`${baseUrl}/api/admin/storefront`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ disableAllSeasonal: true }),
+    });
+    assert.equal(res.status, 401);
+  } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 });

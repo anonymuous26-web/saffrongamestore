@@ -2,6 +2,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { CartProvider } from "@/contexts/CartContext";
 import AnnouncementStrip from "@/components/AnnouncementStrip";
 import Navbar from "@/components/Navbar";
+import SeasonalBackdrop from "@/components/SeasonalBackdrop";
 import PageTransition from "@/components/PageTransition";
 import Footer from "@/components/Footer";
 import ConsentBanner from "@/components/ConsentBanner";
@@ -21,7 +22,7 @@ export const metadata = {
     template: "%s | Saffron Game Store",
   },
   description:
-    "Discover and purchase digital PC, PlayStation, and Xbox game editions in INR with server-verified UPI checkout and dedicated support.",
+    "Discover and purchase digital PC and PlayStation game editions in INR with server-verified UPI checkout and dedicated support.",
   keywords: [
     "Saffron Game Store",
     "buy PC games India",
@@ -58,14 +59,14 @@ export const metadata = {
     siteName: "Saffron Game Store",
     title: "Saffron Game Store | Digital PC & Console Games",
     description:
-      "Digital PC, PlayStation & Xbox game editions in INR with verified UPI checkout.",
+      "Digital PC & PlayStation game editions in INR with verified UPI checkout.",
     url: SITE_URL,
   },
   twitter: {
     card: "summary_large_image",
     title: "Saffron Game Store",
     description:
-      "Digital PC, PlayStation & Xbox game editions in INR with verified UPI checkout.",
+      "Digital PC & PlayStation game editions in INR with verified UPI checkout.",
   },
 };
 
@@ -100,6 +101,7 @@ export default function RootLayout({ children }) {
             <MaintenanceGate>
               <AnnouncementStrip />
               <Navbar />
+              <SeasonalBackdrop />
               <PageTransition>{children}</PageTransition>
               <Footer />
               <FestivalOverlay />

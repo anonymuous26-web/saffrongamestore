@@ -2,8 +2,15 @@ import { randomBytes } from "node:crypto";
 import express from "express";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, verifyRequestUser } from "../lib/firebaseAdmin.js";
+import { requireAdmin } from "../lib/adminAuthorization.js";
 import { serializeFirestoreValue, toMillis } from "../lib/serialize.js";
 import { getCached, setCached } from "../lib/cache.js";
+import {
+  ALLOWED_FESTIVALS,
+  FESTIVAL_DEFAULTS,
+  normalizeIntensity,
+  resolveActiveSeasonalCampaign,
+} from "../lib/seasonalEngine.js";
 
 const router = express.Router();
 
@@ -59,9 +66,9 @@ export const DEFAULT_HELP_TABS = {
     tutorialUrl: "",
   },
   console: {
-    title: "PlayStation & Xbox Setup",
+    title: "PlayStation Setup",
     steps: [
-      "Select your PlayStation or Xbox edition on the product page before adding to cart.",
+      "Select your PlayStation edition on the product page before adding to cart.",
       "Complete UPI payment and submit your UTR reference in My Orders.",
       "Wait for admin verification — status updates live in your order timeline.",
       "Use the verified delivery instructions in My Orders to activate your console access.",
@@ -118,11 +125,25 @@ function isWithinDateWindow(startsAt, endsAt, nowMs = Date.now()) {
 }
 
 // GET /api/storefront
-router.get("/", async (_req, res) => {
+router.get("/", async (req, res) => {
   try {
-    const cached = await getCached("storefront:public");
-    if (cached) {
-      return res.set("Cache-Control", "no-store").json(cached);
+    const previewId =
+      typeof req.query?.seasonalPreview === "string"
+        ? req.query.seasonalPreview.trim().slice(0, 64)
+        : "";
+    let authorizedPreviewId = "";
+    if (previewId) {
+      const adminCheck = await requireAdmin(req).catch(() => ({ ok: false }));
+      if (adminCheck?.ok) {
+        authorizedPreviewId = previewId;
+      }
+    }
+
+    if (!authorizedPreviewId) {
+      const cached = await getCached("storefront:public");
+      if (cached) {
+        return res.set("Cache-Control", "no-store").json(cached);
+      }
     }
 
     const [storefrontSnap, settingsSnap] = await Promise.all([
@@ -165,16 +186,46 @@ router.get("/", async (_req, res) => {
         : DEFAULT_SECTIONS;
 
     const sfFestival = sf.festivalEffects || {};
-    const allowedFestivals = new Set([
-      "none",
-      "christmas",
-      "new_year",
-      "diwali",
-      "holi",
-    ]);
-    const festivalTheme = allowedFestivals.has(sfFestival.theme)
+    const allowedFestivals = new Set(["none", ...ALLOWED_FESTIVALS]);
+    const legacyTheme = allowedFestivals.has(sfFestival.theme)
       ? sfFestival.theme
       : "none";
+
+    const serverNow = new Date();
+    const resolvedSeasonal = resolveActiveSeasonalCampaign(
+      sf.seasonalCampaigns || [],
+      serverNow,
+      { includePreviewId: authorizedPreviewId }
+    );
+
+    const activeFestivalTheme = resolvedSeasonal
+      ? resolvedSeasonal.festivalType
+      : legacyTheme;
+
+    const seasonal = resolvedSeasonal
+      ? resolvedSeasonal
+      : legacyTheme !== "none"
+        ? {
+            id: `legacy-${legacyTheme}`,
+            festivalType: legacyTheme,
+            displayName: FESTIVAL_DEFAULTS[legacyTheme]?.displayName || legacyTheme,
+            enabled: true,
+            mode: "auto",
+            intensity: normalizeIntensity(sfFestival.intensity),
+            greetingText:
+              String(sfFestival.greetingText || "").trim() ||
+              FESTIVAL_DEFAULTS[legacyTheme]?.defaultGreeting ||
+              "",
+            heroDecoration: true,
+            announcementDecoration: true,
+            homepageParticles: true,
+            showCountdown: legacyTheme === "new_year",
+            countdownTargetIso: null,
+            eidOccasion: "",
+            collectionHref: "",
+            resolvedStatus: "active",
+          }
+        : null;
 
     const rawGiftMode = sfFestival.giftMode;
     const giftMode = ["none", "admin_coupon", "random_gift"].includes(rawGiftMode)
@@ -197,11 +248,10 @@ router.get("/", async (_req, res) => {
             endsAt: rawAnnouncement.endsAt || null,
           }
         : { enabled: false, text: "", couponCode: "" },
+      seasonal,
       festivalEffects: {
-        theme: festivalTheme,
-        intensity: ["subtle", "festive", "celebration"].includes(sfFestival.intensity)
-          ? sfFestival.intensity
-          : "festive",
+        theme: activeFestivalTheme,
+        intensity: seasonal?.intensity || normalizeIntensity(sfFestival.intensity),
         giftMode,
         giftEnabled: giftMode !== "none",
         giftCouponCode:
@@ -209,7 +259,9 @@ router.get("/", async (_req, res) => {
             ? String(sfFestival.giftCouponCode || "").trim().toUpperCase()
             : "",
         giftLabel: String(sfFestival.giftLabel || "").trim(),
-        greetingText: String(sfFestival.greetingText || "").trim(),
+        greetingText:
+          seasonal?.greetingText ||
+          String(sfFestival.greetingText || "").trim(),
         randomMinPercent: Number(sfFestival.randomMinPercent) || 10,
         randomMaxPercent: Number(sfFestival.randomMaxPercent) || 30,
         randomGameCount: Number(sfFestival.randomGameCount) || 3,

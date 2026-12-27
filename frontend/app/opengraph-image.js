@@ -72,8 +72,8 @@ export default function OpenGraphImage() {
             fontWeight: 700,
           }}
         >
-          <span>PC &bull; PlayStation &bull; Xbox &bull; Subscriptions</span>
-          <span>nexusgaming.in</span>
+          <span>PC &bull; PlayStation</span>
+          <span>saffrongamestore.vercel.app</span>
         </div>
       </div>
     ),

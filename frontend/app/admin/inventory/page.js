@@ -408,8 +408,6 @@ export default function AdminInventoryPage() {
               <option value="all">All Platforms</option>
               <option value="PC">PC</option>
               <option value="PlayStation">PlayStation</option>
-              <option value="Xbox">Xbox</option>
-              <option value="Subscriptions">Subscriptions</option>
             </select>
             <select
               value={statusFilter}

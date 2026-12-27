@@ -26,7 +26,7 @@ import { matchesGameSearch, scoreGameSearch } from "@/lib/searchMatch";
 import GameCard from "@/components/GameCard";
 import { fetchJsonDeduped } from "@/lib/api";
 
-const PLATFORMS = ["all", "PC", "PlayStation", "Xbox", "Subscriptions"];
+const PLATFORMS = ["all", "PC", "PlayStation"];
 const CATEGORIES = [
   "all",
   "Action",
@@ -802,20 +802,14 @@ function ExploreContent() {
             Retry
           </button>
         </div>
-      ) : visibleGames.length === 0 &&
-        ((selectedPlatform === "Xbox" && comingSoonPlatforms.xbox !== false) ||
-          (selectedPlatform === "Subscriptions" &&
-            comingSoonPlatforms.subscriptions !== false)) ? (
-        <div className="rounded-2xl border border-accent/40 bg-card py-16 text-center px-4">
+      ) : visibleGames.length === 0 ? (
+        <div className="rounded-2xl border border-glass-border bg-card py-16 text-center px-4">
           <Sparkles className="mx-auto mb-3 h-10 w-10 text-accent" />
-          <span className="inline-block rounded-full bg-accent/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-accent">
-            Coming Soon
-          </span>
           <h2 className="mt-3 text-xl font-bold text-primary">
-            {selectedPlatform} Games Are Coming Soon
+            No matching games found
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-secondary">
-            We are preparing verified {selectedPlatform} titles for Saffron Game Store. Browse our PC and PlayStation catalog in the meantime!
+            Try clearing a filter or searching for a different PC or PlayStation title.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button

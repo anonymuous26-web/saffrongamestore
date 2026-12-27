@@ -10,6 +10,13 @@ import {
   DEFAULT_HELP_TABS,
   DEFAULT_SECTIONS,
 } from "../storefront.js";
+import {
+  ALLOWED_FESTIVALS,
+  getCampaignStatus,
+  normalizeCampaign,
+  normalizeIntensity,
+  validateCampaign,
+} from "../../lib/seasonalEngine.js";
 
 const router = express.Router();
 const storefrontRef = () => adminDb.collection("config").doc("storefront");
@@ -51,7 +58,7 @@ router.get("/", async (req, res) => {
         },
         festivalEffects: {
           theme: String(sfFestival.theme || "none"),
-          intensity: String(sfFestival.intensity || "festive"),
+          intensity: normalizeIntensity(sfFestival.intensity),
           giftMode,
           giftEnabled: giftMode !== "none",
           giftCouponCode: String(sfFestival.giftCouponCode || ""),
@@ -63,6 +70,13 @@ router.get("/", async (req, res) => {
           randomMaxPercent: Number(sfFestival.randomMaxPercent) || 30,
           randomGameCount: Number(sfFestival.randomGameCount) || 3,
         },
+        seasonalCampaigns: (Array.isArray(sf.seasonalCampaigns)
+          ? sf.seasonalCampaigns
+          : []
+        ).map((c, idx) => {
+          const norm = normalizeCampaign(c, idx);
+          return { ...norm, status: getCampaignStatus(norm, new Date()) };
+        }),
         offerDisplay: {
           enabled: Boolean(sf.offerDisplay?.enabled),
           badge: String(sf.offerDisplay?.badge || "LIMITED OFFER"),
@@ -224,15 +238,39 @@ router.put("/", async (req, res) => {
       }));
     }
 
+    if (body.disableAllSeasonal === true) {
+      const existingSf = (await storefrontRef().get()).data() || {};
+      const existingCampaigns = Array.isArray(existingSf.seasonalCampaigns)
+        ? existingSf.seasonalCampaigns
+        : [];
+      payload.seasonalCampaigns = existingCampaigns.map((c, idx) => ({
+        ...normalizeCampaign(c, idx),
+        enabled: false,
+        mode: "off",
+      }));
+      payload.festivalEffects = {
+        ...(existingSf.festivalEffects || {}),
+        theme: "none",
+        giftMode: "none",
+        giftEnabled: false,
+      };
+    }
+
+    if (Array.isArray(body.seasonalCampaigns)) {
+      const normalizedList = [];
+      for (let i = 0; i < body.seasonalCampaigns.length; i += 1) {
+        const norm = normalizeCampaign(body.seasonalCampaigns[i], i);
+        const validationError = validateCampaign(norm);
+        if (validationError) {
+          return res.status(400).json({ error: validationError });
+        }
+        normalizedList.push(norm);
+      }
+      payload.seasonalCampaigns = normalizedList;
+    }
+
     if (body.festivalEffects && typeof body.festivalEffects === "object") {
-      const allowedFestivals = new Set([
-        "none",
-        "christmas",
-        "new_year",
-        "diwali",
-        "holi",
-      ]);
-      const allowedIntensities = new Set(["subtle", "festive", "celebration"]);
+      const allowedFestivals = new Set(["none", ...ALLOWED_FESTIVALS]);
       const allowedGiftModes = new Set(["none", "admin_coupon", "random_gift"]);
       const fe = body.festivalEffects;
       const giftMode = allowedGiftModes.has(fe.giftMode)
@@ -254,9 +292,7 @@ router.put("/", async (req, res) => {
 
       payload.festivalEffects = {
         theme: allowedFestivals.has(fe.theme) ? fe.theme : "none",
-        intensity: allowedIntensities.has(fe.intensity)
-          ? fe.intensity
-          : "festive",
+        intensity: normalizeIntensity(fe.intensity),
         giftMode,
         giftEnabled: giftMode !== "none",
         giftCouponCode,

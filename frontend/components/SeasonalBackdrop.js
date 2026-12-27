@@ -1,0 +1,366 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { Sparkles, VolumeX, Volume2 } from "lucide-react";
+import { fetchJsonDeduped } from "@/lib/api";
+import {
+  SEASONAL_MAP,
+  getVisitorMotionOff,
+  normalizeSeasonalIntensity,
+  setVisitorMotionOff,
+} from "@/lib/seasonal";
+
+const EXCLUDED_PREFIXES = [
+  "/admin",
+  "/cart",
+  "/checkout",
+  "/orders",
+  "/support",
+];
+
+function NewYearCountdown({ targetIso }) {
+  const [remaining, setRemaining] = useState(null);
+
+  useEffect(() => {
+    if (!targetIso) return;
+    const targetMs = Date.parse(targetIso);
+    if (!Number.isFinite(targetMs)) return;
+
+    const tick = () => {
+      const diff = targetMs - Date.now();
+      if (diff <= 0) {
+        setRemaining({ done: true, h: 0, m: 0, s: 0 });
+        return;
+      }
+      const totalSec = Math.floor(diff / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      setRemaining({ done: false, h, m, s });
+    };
+
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [targetIso]);
+
+  if (!remaining || remaining.done) return null;
+  const pad = (n) => String(n).padStart(2, "0");
+
+  return (
+    <span className="ml-2 inline-flex items-center rounded-md border border-[#F6C445]/40 bg-[#FF6A00]/15 px-2 py-0.5 font-mono text-[11px] font-bold text-[#F6C445]">
+      {pad(remaining.h)}:{pad(remaining.m)}:{pad(remaining.s)}
+    </span>
+  );
+}
+
+export default function SeasonalBackdrop({
+  previewCampaign = null,
+  forcedPath = "",
+}) {
+  const routePathname = usePathname();
+  const pathname = forcedPath || routePathname || "/";
+
+  const [seasonal, setSeasonal] = useState(previewCampaign);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [visitorOff, setVisitorOffState] = useState(false);
+  const [tabHidden, setTabHidden] = useState(false);
+  const [nyBurstActive, setNyBurstActive] = useState(false);
+
+  const isExcluded = EXCLUDED_PREFIXES.some((p) => pathname.startsWith(p));
+  const isHome = pathname === "/";
+  const isCatalogOrProduct =
+    pathname.startsWith("/explore") || pathname.startsWith("/games");
+
+  useEffect(() => {
+    if (previewCampaign) {
+      setSeasonal(previewCampaign);
+      return;
+    }
+    if (isExcluded) return;
+
+    let mounted = true;
+    fetchJsonDeduped("/api/storefront", 15_000)
+      .then((data) => {
+        if (!mounted) return;
+        const s = data?.seasonal || null;
+        if (s && s.festivalType && SEASONAL_MAP[s.festivalType]) {
+          setSeasonal(s);
+        } else {
+          setSeasonal(null);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, [previewCampaign, isExcluded]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    setReducedMotion(Boolean(mq?.matches));
+    setVisitorOffState(getVisitorMotionOff());
+
+    const onMq = (e) => setReducedMotion(e.matches);
+    const onPref = () => setVisitorOffState(getVisitorMotionOff());
+    const onVis = () => setTabHidden(document.hidden);
+
+    mq?.addEventListener?.("change", onMq);
+    window.addEventListener("saffron:seasonal-pref", onPref);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      mq?.removeEventListener?.("change", onMq);
+      window.removeEventListener("saffron:seasonal-pref", onPref);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !isHome ||
+      seasonal?.festivalType !== "new_year" ||
+      reducedMotion ||
+      visitorOff ||
+      normalizeSeasonalIntensity(seasonal?.intensity) === "static"
+    ) {
+      return;
+    }
+    try {
+      const key = "saffron_ny_burst_v1";
+      if (sessionStorage.getItem(key) === "1") return;
+      sessionStorage.setItem(key, "1");
+      setNyBurstActive(true);
+      const timer = setTimeout(() => setNyBurstActive(false), 3200);
+      return () => clearTimeout(timer);
+    } catch {
+      return;
+    }
+  }, [isHome, seasonal?.festivalType, seasonal?.intensity, reducedMotion, visitorOff]);
+
+  const meta = seasonal?.festivalType
+    ? SEASONAL_MAP[seasonal.festivalType]
+    : null;
+
+  const intensity = normalizeSeasonalIntensity(seasonal?.intensity);
+  const animateParticles =
+    isHome &&
+    Boolean(seasonal?.homepageParticles !== false) &&
+    intensity !== "static" &&
+    !reducedMotion &&
+    !visitorOff &&
+    !tabHidden;
+
+  const particleSpecs = useMemo(() => {
+    if (!animateParticles || !meta) return [];
+    const count = intensity === "standard" ? 12 : 6;
+    return Array.from({ length: count }, (_, idx) => ({
+      id: idx,
+      // Keep particles near outer edges (left 0-14% or right 86-98%) so center hero/cards stay clear
+      leftPct: idx % 2 === 0 ? 2 + (idx * 2) % 12 : 86 + (idx * 2) % 12,
+      delaySec: (idx * 0.65).toFixed(2),
+      durationSec: (6 + (idx % 4) * 1.4).toFixed(1),
+    }));
+  }, [animateParticles, intensity, meta]);
+
+  if (isExcluded || !seasonal || !meta || (!isHome && !isCatalogOrProduct)) {
+    return null;
+  }
+
+  const greeting = seasonal.greetingText || meta.defaultGreeting;
+
+  return (
+    <>
+      {/* Subtle static or low-motion greeting bar on Homepage / Explore / Product */}
+      <div
+        className="border-b border-glass-border bg-card/80 px-3 py-1.5 text-xs"
+        style={{ borderColor: `${meta.accent}33` }}
+      >
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className="inline-flex h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: meta.accent }}
+              aria-hidden="true"
+            />
+            <span className="truncate font-medium text-primary">
+              {greeting}
+              {seasonal.eidOccasion ? ` (${seasonal.eidOccasion})` : ""}
+            </span>
+            {seasonal.festivalType === "new_year" &&
+              seasonal.showCountdown && (
+                <NewYearCountdown targetIso={seasonal.countdownTargetIso} />
+              )}
+            {seasonal.collectionHref && (
+              <Link
+                href={seasonal.collectionHref}
+                className="ml-1 shrink-0 font-semibold underline"
+                style={{ color: meta.accent }}
+              >
+                Explore
+              </Link>
+            )}
+          </div>
+
+          {isHome && (
+            <button
+              type="button"
+              onClick={() => setVisitorMotionOff(!visitorOff)}
+              aria-pressed={visitorOff}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-glass-border px-2 py-0.5 text-[11px] text-secondary transition hover:border-accent hover:text-primary"
+              title={
+                visitorOff
+                  ? "Enable seasonal animations"
+                  : "Disable seasonal animations"
+              }
+            >
+              {visitorOff ? (
+                <>
+                  <Volume2 className="h-3 w-3" />
+                  Animations Off
+                </>
+              ) : (
+                <>
+                  <VolumeX className="h-3 w-3" />
+                  Reduce Effects
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Homepage-only edge decorative layer (non-interactive, below menus/modals) */}
+      {isHome && seasonal.heroDecoration !== false && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-10 hidden overflow-hidden md:block"
+        >
+          {/* Edge corner SVG motifs */}
+          {seasonal.festivalType === "christmas" && (
+            <div
+              className="absolute inset-x-0 top-16 h-1 opacity-70"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(57,201,130,0.45), transparent 25%, transparent 75%, rgba(217,68,63,0.45))",
+              }}
+            />
+          )}
+
+          {seasonal.festivalType === "diwali" && (
+            <svg
+              viewBox="0 0 64 64"
+              className="absolute bottom-6 left-4 h-12 w-12 opacity-75"
+              fill="none"
+            >
+              <path
+                d="M12 38c0 10 9 16 20 16s20-6 20-16H12z"
+                fill="#D97706"
+              />
+              <path
+                d="M32 14c5 7 6 13 0 18-6-5-5-11 0-18z"
+                fill="#F6C445"
+              />
+            </svg>
+          )}
+
+          {seasonal.festivalType === "navratri" && (
+            <div
+              className="absolute inset-x-0 top-16 h-1"
+              style={{
+                background:
+                  "repeating-linear-gradient(90deg, #F59E0B 0 14px, #D946EF 14px 28px, transparent 28px 36px)",
+                opacity: 0.5,
+              }}
+            />
+          )}
+
+          {seasonal.festivalType === "eid" && (
+            <svg
+              viewBox="0 0 64 64"
+              className="absolute right-6 top-24 h-12 w-12 opacity-75"
+              fill="none"
+            >
+              <path
+                d="M38 14a18 18 0 1 0 14 28 14 14 0 1 1-14-28z"
+                fill="#F6C445"
+              />
+              <circle cx="48" cy="20" r="2.5" fill="#14B8A6" />
+            </svg>
+          )}
+
+          {seasonal.festivalType === "holi" && (
+            <>
+              <div
+                className="absolute -left-10 top-28 h-28 w-28 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(236,72,153,0.16)" }}
+              />
+              <div
+                className="absolute -right-10 top-36 h-28 w-28 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(6,182,212,0.16)" }}
+              />
+            </>
+          )}
+
+          {/* Lightweight New Year once-per-session burst */}
+          {seasonal.festivalType === "new_year" && nyBurstActive && (
+            <div className="absolute inset-x-0 top-20 flex justify-between px-12">
+              <Sparkles className="h-8 w-8 animate-ping text-[#FF6A00]" />
+              <Sparkles className="h-8 w-8 animate-ping text-[#F6C445]" />
+            </div>
+          )}
+
+          {/* Edge-only CSS transform particles */}
+          {particleSpecs.map((p) => (
+            <span
+              key={p.id}
+              className="saffron-seasonal-particle absolute -top-4 h-2 w-2 rounded-full"
+              style={{
+                left: `${p.leftPct}%`,
+                backgroundColor:
+                  p.id % 2 === 0 ? meta.accent : meta.secondary,
+                animationDuration: `${p.durationSec}s`,
+                animationDelay: `${p.delaySec}s`,
+                animationPlayState: tabHidden ? "paused" : "running",
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      <style jsx global>{`
+        @keyframes saffronSeasonalDrift {
+          0% {
+            transform: translate3d(0, 0, 0);
+            opacity: 0;
+          }
+          15% {
+            opacity: 0.75;
+          }
+          85% {
+            opacity: 0.6;
+          }
+          100% {
+            transform: translate3d(12px, 85vh, 0);
+            opacity: 0;
+          }
+        }
+        .saffron-seasonal-particle {
+          animation-name: saffronSeasonalDrift;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+          will-change: transform, opacity;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .saffron-seasonal-particle {
+            animation: none !important;
+            display: none !important;
+          }
+        }
+      `}</style>
+    </>
+  );
+}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gamepad2, MessageCircle, ShieldCheck } from "lucide-react";
+import { MessageCircle, ShieldCheck } from "lucide-react";
 import { openCookiePreferences } from "@/components/ConsentBanner";
 
 const WHATSAPP_NUMBER =
@@ -25,9 +25,11 @@ export default function Footer() {
               href="/"
               className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-primary"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
-                <Gamepad2 className="h-4 w-4" />
-              </span>
+              <img
+                src="/logo-mark.png"
+                alt="Saffron Game Store logo"
+                className="h-8 w-8 rounded-lg bg-white/95 object-contain p-0.5"
+              />
               SAFFRON<span className="text-accent">STORE</span>
             </Link>
             <p className="max-w-md text-sm leading-6 text-secondary">

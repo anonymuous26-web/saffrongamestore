@@ -46,18 +46,6 @@ const PLATFORMS = [
     icon: Gamepad2,
     href: "/explore?platform=PlayStation",
   },
-  {
-    name: "Xbox",
-    subtitle: "Series X|S & One Titles",
-    icon: Tv,
-    href: "/explore?platform=Xbox",
-  },
-  {
-    name: "Subscriptions",
-    subtitle: "Memberships & Passes",
-    icon: Layers,
-    href: "/explore?platform=Subscriptions",
-  },
 ];
 
 const GENRES = [
@@ -284,7 +272,7 @@ export default function Home() {
       tutorialUrl: "",
     },
     console: {
-      title: "PlayStation & Xbox Setup",
+      title: "PlayStation Setup",
       steps: [
         "Choose your console edition on the game page before adding to cart.",
         "Complete UPI payment and submit your UTR in My Orders.",
@@ -515,25 +503,15 @@ export default function Home() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {PLATFORMS.map((p) => {
                 const Icon = p.icon;
-                const isComingSoon =
-                  (p.name === "Xbox" &&
-                    storefront?.comingSoonPlatforms?.xbox !== false) ||
-                  (p.name === "Subscriptions" &&
-                    storefront?.comingSoonPlatforms?.subscriptions !== false);
                 return (
                   <Link
                     key={p.name}
                     href={p.href}
                     className="group relative flex flex-col justify-between rounded-xl border border-glass-border bg-card p-5 transition hover:border-accent hover:bg-elevated"
                   >
-                    {isComingSoon && (
-                      <span className="absolute right-3 top-3 rounded-full border border-accent/40 bg-accent/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">
-                        Coming Soon
-                      </span>
-                    )}
                     <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-accent/15 text-accent">
                       <Icon className="h-5 w-5" />
                     </div>
