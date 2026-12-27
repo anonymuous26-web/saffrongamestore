@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessageCircle, Clock, ShieldCheck, Scale } from "lucide-react";
+import { MessageCircle, Clock, ShieldCheck, Scale, Mail } from "lucide-react";
 
 export const metadata = {
   title: "Contact & Grievance Officer | Saffron Game Store",
@@ -59,6 +59,15 @@ export default function ContactPage() {
               >
                 <MessageCircle className="h-4 w-4" />
                 WhatsApp #2 (+{SECONDARY_WHATSAPP_NUMBER})
+              </a>
+            </div>
+            <div className="mt-4 border-t border-glass-border pt-3">
+              <a
+                href="mailto:saffrongamestation@gmail.com"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
+              >
+                <Mail className="h-4 w-4" />
+                saffrongamestation@gmail.com
               </a>
             </div>
           </div>

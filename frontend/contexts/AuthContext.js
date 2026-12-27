@@ -40,6 +40,43 @@ import {
 
 const AuthContext = createContext(undefined);
 
+const clientRateBuckets = new Map();
+
+function enforceClientRateLimit(key, maxAttempts, windowMs, label) {
+  const now = Date.now();
+  let timestamps = clientRateBuckets.get(key) || [];
+  try {
+    const raw = window.sessionStorage.getItem(`saffron_rl_${key}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) timestamps = parsed;
+    }
+  } catch {}
+
+  timestamps = timestamps.filter((t) => now - t < windowMs);
+  if (timestamps.length >= maxAttempts) {
+    const waitSec = Math.max(
+      1,
+      Math.ceil((windowMs - (now - timestamps[0])) / 1000)
+    );
+    throw new Error(`Too many ${label} attempts. Please wait ${waitSec}s and try again.`);
+  }
+
+  timestamps.push(now);
+  clientRateBuckets.set(key, timestamps);
+  try {
+    window.sessionStorage.setItem(`saffron_rl_${key}`, JSON.stringify(timestamps));
+  } catch {}
+}
+
+function getActionCodeSettings() {
+  if (typeof window === "undefined") return undefined;
+  return {
+    url: `${window.location.origin}/profile`,
+    handleCodeInApp: false,
+  };
+}
+
 export function useAuth() {
   const context = useContext(AuthContext);
 
@@ -359,6 +396,7 @@ export function AuthProvider({ children }) {
       }
 
       try {
+        enforceClientRateLimit("login", 5, 60_000, "sign-in");
         const result = await signInWithEmailAndPassword(
           auth,
           cleanEmail,
@@ -389,6 +427,7 @@ export function AuthProvider({ children }) {
       }
 
       try {
+        enforceClientRateLimit("register", 3, 60_000, "account creation");
         const result = await createUserWithEmailAndPassword(
           auth,
           cleanEmail,
@@ -400,7 +439,7 @@ export function AuthProvider({ children }) {
               () => {}
             );
           }
-          await sendEmailVerification(result.user).catch(() => {});
+          await sendEmailVerification(result.user, getActionCodeSettings()).catch(() => {});
           applyAuthenticatedUser(result.user);
         }
         return result.user;
@@ -423,7 +462,8 @@ export function AuthProvider({ children }) {
         throw new Error(msg);
       }
       try {
-        await sendPasswordResetEmail(auth, cleanEmail);
+        enforceClientRateLimit("reset_email", 1, 60_000, "password reset email");
+        await sendPasswordResetEmail(auth, cleanEmail, getActionCodeSettings());
         return true;
       } catch (error) {
         const msg = formatAuthError(error, "Could not send password reset email.");
@@ -438,7 +478,8 @@ export function AuthProvider({ children }) {
     if (!auth.currentUser) {
       throw new Error("Please sign in first.");
     }
-    await sendEmailVerification(auth.currentUser);
+    enforceClientRateLimit("verify_email", 1, 60_000, "verification email");
+    await sendEmailVerification(auth.currentUser, getActionCodeSettings());
     return true;
   }, []);
 

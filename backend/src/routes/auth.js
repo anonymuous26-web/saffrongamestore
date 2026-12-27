@@ -1,7 +1,13 @@
 import express from "express";
 import { adminAuth } from "../lib/firebaseAdmin.js";
+import { rateLimit } from "../lib/rateLimit.js";
 
 const router = express.Router();
+const authRateLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 15,
+  keyPrefix: "rl:auth",
+});
 
 const SESSION_COOKIE_NAME = "nexus_session";
 const SESSION_EXPIRES_MS = 5 * 24 * 60 * 60 * 1000; // 5 days
@@ -35,7 +41,7 @@ function parseCookies(cookieHeader) {
 }
 
 // POST /api/auth/session
-router.post("/session", async (req, res) => {
+router.post("/session", authRateLimiter, async (req, res) => {
   try {
     let idToken =
       typeof req.body?.idToken === "string" ? req.body.idToken.trim() : "";
@@ -67,7 +73,7 @@ router.post("/session", async (req, res) => {
 });
 
 // POST /api/auth/logout
-router.post("/logout", async (req, res) => {
+router.post("/logout", authRateLimiter, async (req, res) => {
   try {
     const cookies = parseCookies(req.headers?.cookie);
     const sessionCookie = cookies[SESSION_COOKIE_NAME];

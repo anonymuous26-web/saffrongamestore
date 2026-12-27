@@ -142,6 +142,14 @@ export default function Footer() {
               </li>
               <li>
                 <a
+                  href="mailto:saffrongamestation@gmail.com"
+                  className="transition hover:text-accent"
+                >
+                  saffrongamestation@gmail.com
+                </a>
+              </li>
+              <li>
+                <a
                   href={`https://wa.me/${SECONDARY_WHATSAPP_NUMBER}`}
                   target="_blank"
                   rel="noopener noreferrer"
