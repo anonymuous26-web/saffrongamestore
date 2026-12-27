@@ -135,42 +135,22 @@ function AccessMessage({
   userEmail = "",
   emailVerified = true,
   onLoginEmail,
-  onResendVerification,
   onSignOut,
 }) {
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState("");
-  const [formInfo, setFormInfo] = useState("");
 
   async function handleAdminEmailLogin(e) {
     e.preventDefault();
     if (formBusy || !onLoginEmail) return;
     setFormBusy(true);
     setFormError("");
-    setFormInfo("");
     try {
       await onLoginEmail(adminEmail, adminPassword);
     } catch (err) {
       setFormError(err?.message || "Admin sign-in failed.");
-    } finally {
-      setFormBusy(false);
-    }
-  }
-
-  async function handleResendVerification() {
-    if (formBusy || !onResendVerification) return;
-    setFormBusy(true);
-    setFormError("");
-    setFormInfo("");
-    try {
-      await onResendVerification();
-      setFormInfo(
-        "Verification email sent. Open the link in your inbox, then sign out and sign back in."
-      );
-    } catch (err) {
-      setFormError(err?.message || "Could not send verification email.");
     } finally {
       setFormBusy(false);
     }
@@ -250,40 +230,10 @@ function AccessMessage({
           </form>
         )}
 
-        {showSwitchAccount && (
-          <div className="mt-5 space-y-3">
-            {userEmail && (
-              <p className="text-xs text-secondary">
-                Signed in as <strong className="text-primary">{userEmail}</strong>
-              </p>
-            )}
-            {!emailVerified && (
-              <div className="rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs text-primary">
-                <p>
-                  This account&apos;s email is not verified yet. Admin access
-                  requires a verified email.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleResendVerification}
-                  disabled={formBusy}
-                  className="mt-2 cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:opacity-60"
-                >
-                  Resend Verification Email
-                </button>
-              </div>
-            )}
-            {formError && (
-              <p role="alert" className="text-xs text-danger">
-                {formError}
-              </p>
-            )}
-            {formInfo && (
-              <p role="status" className="text-xs text-success">
-                {formInfo}
-              </p>
-            )}
-          </div>
+        {showSwitchAccount && userEmail && (
+          <p className="mt-4 text-xs text-secondary">
+            Signed in as <strong className="text-primary">{userEmail}</strong>
+          </p>
         )}
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -483,16 +433,11 @@ export default function AdminLayout({ children }) {
   if (accessState === "denied") {
     return (
       <AccessMessage
-        title="Access denied"
-        message={
-          error ||
-          "Your account is not authorized to access the administration panel."
-        }
+        title="Access Denied"
+        message="You do not have permission to access this page."
         icon={ShieldCheck}
         showSwitchAccount
         userEmail={user?.email || ""}
-        emailVerified={Boolean(auth?.firebaseUser?.emailVerified ?? true)}
-        onResendVerification={auth?.resendVerificationEmail}
         onSignOut={() => auth?.logout?.()}
       />
     );
