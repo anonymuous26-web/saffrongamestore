@@ -32,6 +32,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
 import { fetchJsonDeduped } from "@/lib/api";
 import { matchesGameSearch, scoreGameSearch } from "@/lib/searchMatch";
+import { resolveAvatarSrc } from "@/lib/avatars";
 
 const THEME_KEY = "nexus-theme";
 
@@ -237,7 +238,7 @@ export default function Navbar() {
   const wishlistCount = Array.isArray(currentUser?.wishlist)
     ? currentUser.wishlist.length
     : 0;
-  const avatar = currentUser?.photoURL || "";
+  const avatar = resolveAvatarSrc(currentUser);
   const displayName =
     currentUser?.displayName ||
     currentUser?.email?.split("@")[0] ||
@@ -457,6 +458,14 @@ export default function Navbar() {
                     >
                       <User className="h-4 w-4 text-accent" />
                       Profile
+                    </Link>
+
+                    <Link
+                      href="/profile?editAvatar=1"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-primary transition hover:bg-elevated"
+                    >
+                      <User className="h-4 w-4 text-accent" />
+                      Edit avatar
                     </Link>
 
                     <Link

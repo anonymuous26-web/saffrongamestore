@@ -13,6 +13,7 @@ import {
 
 import { auth, db } from "@/firebase";
 import { apiUrl } from "@/lib/api";
+import { AVATAR_MAP } from "@/lib/avatars";
 import AuthModal from "@/components/AuthModal";
 
 import {
@@ -154,6 +155,11 @@ export function AuthProvider({ children }) {
               "Player",
             photoURL:
               profileData.photoURL ?? user.photoURL ?? "",
+            avatarId:
+              typeof profileData.avatarId === "string" &&
+              AVATAR_MAP[profileData.avatarId]
+                ? profileData.avatarId
+                : "",
             wishlist: Array.isArray(profileData.wishlist)
               ? profileData.wishlist
               : [],
@@ -437,7 +443,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const updateUserProfile = useCallback(
-    async ({ displayName, photoURL } = {}) => {
+    async ({ displayName, avatarId } = {}) => {
       if (!firebaseUser || !currentUser) {
         throw new Error("Please sign in to update your profile.");
       }
@@ -446,12 +452,20 @@ export function AuthProvider({ children }) {
         typeof displayName === "string" && displayName.trim()
           ? displayName.trim().slice(0, 60)
           : currentUser.displayName || "Player";
-      const nextPhoto =
-        typeof photoURL === "string" ? photoURL.trim().slice(0, 300) : currentUser.photoURL || "";
+
+      let nextAvatarId = currentUser.avatarId || "";
+      if (avatarId !== undefined) {
+        if (avatarId === "" || avatarId === null) {
+          nextAvatarId = "";
+        } else if (typeof avatarId === "string" && AVATAR_MAP[avatarId]) {
+          nextAvatarId = avatarId;
+        } else {
+          throw new Error("Invalid avatar selection.");
+        }
+      }
 
       await updateProfile(firebaseUser, {
         displayName: nextName,
-        photoURL: nextPhoto || null,
       }).catch(() => {});
 
       const userRef = doc(db, "users", firebaseUser.uid);
@@ -459,7 +473,7 @@ export function AuthProvider({ children }) {
         userRef,
         {
           displayName: nextName,
-          photoURL: nextPhoto,
+          avatarId: nextAvatarId,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -470,12 +484,12 @@ export function AuthProvider({ children }) {
           ? {
               ...prev,
               displayName: nextName,
-              photoURL: nextPhoto,
+              avatarId: nextAvatarId,
             }
           : prev
       );
 
-      return { displayName: nextName, photoURL: nextPhoto };
+      return { displayName: nextName, avatarId: nextAvatarId };
     },
     [firebaseUser, currentUser]
   );

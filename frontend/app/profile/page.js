@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -12,21 +12,19 @@ import {
   LoaderCircle,
   LogOut,
   Mail,
+  Pencil,
   ShieldAlert,
   ShoppingBag,
   User,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
-
-const AVATAR_PRESETS = [
-  { id: "striker", label: "Saffron Striker", src: "/avatars/avatar-1.svg" },
-  { id: "knight", label: "Cyber Knight", src: "/avatars/avatar-2.svg" },
-  { id: "ronin", label: "Crimson Ronin", src: "/avatars/avatar-3.svg" },
-  { id: "phantom", label: "Neon Phantom", src: "/avatars/avatar-4.svg" },
-  { id: "pilot", label: "Apex Pilot", src: "/avatars/avatar-5.svg" },
-  { id: "wolf", label: "Shadow Wolf", src: "/avatars/avatar-6.svg" },
-];
+import {
+  AVATAR_CATEGORIES,
+  AVATAR_MANIFEST,
+  AVATAR_MAP,
+  resolveAvatarSrc,
+} from "@/lib/avatars";
 
 export default function ProfilePage() {
   const {
@@ -42,7 +40,9 @@ export default function ProfilePage() {
   const { totalItems } = useCart();
 
   const [displayName, setDisplayName] = useState("");
-  const [selectedAvatar, setSelectedAvatar] = useState("");
+  const [selectedAvatarId, setSelectedAvatarId] = useState("");
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [galleryOpen, setGalleryOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const [securityBusy, setSecurityBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -51,12 +51,17 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!currentUser) return;
     setDisplayName(currentUser.displayName || "");
-    setSelectedAvatar(currentUser.photoURL || AVATAR_PRESETS[0].src);
+    setSelectedAvatarId(currentUser.avatarId || "");
   }, [currentUser]);
+
+  const filteredAvatars = useMemo(() => {
+    if (activeCategory === "All") return AVATAR_MANIFEST;
+    return AVATAR_MANIFEST.filter((a) => a.category === activeCategory);
+  }, [activeCategory]);
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="h-64 animate-pulse rounded-2xl border border-glass-border bg-card" />
       </main>
     );
@@ -71,7 +76,7 @@ export default function ProfilePage() {
             Sign in to view your profile
           </h1>
           <p className="mt-2 text-sm text-secondary">
-            Customize your gaming avatar, display name, and account security.
+            Choose from 50 gaming avatars, customize your display name, and manage account security.
           </p>
           <button
             type="button"
@@ -90,6 +95,13 @@ export default function ProfilePage() {
     ? currentUser.wishlist.length
     : 0;
 
+  const previewAvatarSrc =
+    (selectedAvatarId && AVATAR_MAP[selectedAvatarId]?.path) ||
+    currentUser.photoURL ||
+    "";
+  const savedAvatarSrc = resolveAvatarSrc(currentUser);
+  const selectedMeta = selectedAvatarId ? AVATAR_MAP[selectedAvatarId] : null;
+
   async function handleSaveProfile(e) {
     e.preventDefault();
     if (saving) return;
@@ -99,14 +111,20 @@ export default function ProfilePage() {
     try {
       await updateUserProfile({
         displayName,
-        photoURL: selectedAvatar,
+        avatarId: selectedAvatarId,
       });
-      setMessage("Profile updated! Your avatar and name are saved.");
+      setMessage("Profile saved! Your avatar and display name are updated.");
     } catch (err) {
       setError(err?.message || "Could not update profile.");
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleCancelAvatar() {
+    setSelectedAvatarId(currentUser.avatarId || "");
+    setMessage("");
+    setError("");
   }
 
   async function handlePasswordReset() {
@@ -142,15 +160,21 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
       {/* Header Summary */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-glass-border bg-card p-6">
         <div className="flex items-center gap-4">
-          <img
-            src={selectedAvatar || currentUser.photoURL || AVATAR_PRESETS[0].src}
-            alt={displayName || "Profile avatar"}
-            className="h-16 w-16 rounded-2xl border border-glass-border bg-elevated object-cover"
-          />
+          {savedAvatarSrc ? (
+            <img
+              src={savedAvatarSrc}
+              alt={currentUser.displayName || "Profile avatar"}
+              className="h-16 w-16 rounded-full border-2 border-accent/60 bg-elevated object-cover"
+            />
+          ) : (
+            <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-glass-border bg-elevated text-xl font-bold text-accent">
+              {(currentUser.displayName || currentUser.email || "P")[0].toUpperCase()}
+            </div>
+          )}
           <div>
             <h1 className="text-xl font-bold text-primary sm:text-2xl">
               {currentUser.displayName || "Player"}
@@ -174,14 +198,24 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => logout?.()}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20"
-        >
-          <LogOut className="h-4 w-4" />
-          Sign out
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setGalleryOpen((v) => !v)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-glass-border bg-elevated px-4 py-2 text-xs font-semibold text-primary transition hover:border-accent"
+          >
+            <Pencil className="h-3.5 w-3.5 text-accent" />
+            {galleryOpen ? "Hide Avatar Gallery" : "Edit Avatar"}
+          </button>
+          <button
+            type="button"
+            onClick={() => logout?.()}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition hover:bg-danger/20"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign out
+          </button>
+        </div>
       </section>
 
       {error && (
@@ -201,52 +235,128 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Avatar Picker & Display Name */}
+      {/* Profile Form + 50-Avatar Gallery */}
       <form
         onSubmit={handleSaveProfile}
         className="space-y-6 rounded-2xl border border-glass-border bg-card p-6"
       >
-        <div>
-          <h2 className="text-lg font-bold text-primary">
-            Choose Your Gaming Avatar
-          </h2>
-          <p className="mt-1 text-xs text-secondary">
-            Pick an avatar below and click Save Profile to update your account photo.
-          </p>
+        {galleryOpen && (
+          <div className="space-y-5 border-b border-glass-border pb-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-primary">
+                  50-Avatar Profile Gallery
+                </h2>
+                <p className="mt-0.5 text-xs text-secondary">
+                  Select an avatar below or keep your default Google/initial photo.
+                </p>
+              </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-6">
-            {AVATAR_PRESETS.map((avatar) => {
-              const active = selectedAvatar === avatar.src;
-              return (
-                <button
-                  key={avatar.id}
-                  type="button"
-                  onClick={() => setSelectedAvatar(avatar.src)}
-                  aria-pressed={active}
-                  className={`group relative flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-3 transition ${
-                    active
-                      ? "border-accent bg-accent/10"
-                      : "border-glass-border bg-background hover:border-accent/60"
-                  }`}
-                >
-                  {active && (
-                    <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
-                      <Check className="h-2.5 w-2.5" />
-                    </span>
-                  )}
+              {/* Larger Preview */}
+              <div className="flex items-center gap-3 rounded-xl border border-glass-border bg-background px-3.5 py-2">
+                {previewAvatarSrc ? (
                   <img
-                    src={avatar.src}
-                    alt={avatar.label}
-                    className="h-14 w-14 rounded-xl object-cover"
+                    src={previewAvatarSrc}
+                    alt={selectedMeta?.name || "Selected avatar preview"}
+                    className="h-12 w-12 rounded-full border border-accent object-cover"
                   />
-                  <span className="text-center text-[11px] font-medium text-primary">
-                    {avatar.label}
-                  </span>
-                </button>
-              );
-            })}
+                ) : (
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-glass-border bg-elevated text-sm font-bold text-accent">
+                    {(displayName || currentUser.email || "P")[0].toUpperCase()}
+                  </div>
+                )}
+                <div className="text-xs">
+                  <p className="font-semibold text-primary">
+                    {selectedMeta ? selectedMeta.name : "Default / Google Photo"}
+                  </p>
+                  <p className="text-secondary">
+                    {selectedMeta ? selectedMeta.category : "Fallback avatar"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Category Tabs */}
+            <div
+              role="tablist"
+              aria-label="Avatar categories"
+              className="flex gap-2 overflow-x-auto pb-1"
+            >
+              {["All", ...AVATAR_CATEGORIES].map((cat) => {
+                const active = activeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveCategory(cat)}
+                    className={`shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      active
+                        ? "bg-accent text-white"
+                        : "border border-glass-border bg-background text-secondary hover:border-accent hover:text-primary"
+                    }`}
+                  >
+                    {cat === "All" ? `All (${AVATAR_MANIFEST.length})` : cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Responsive Avatar Grid */}
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8">
+              {filteredAvatars.map((avatar) => {
+                const active = selectedAvatarId === avatar.id;
+                return (
+                  <button
+                    key={avatar.id}
+                    type="button"
+                    onClick={() => setSelectedAvatarId(avatar.id)}
+                    aria-pressed={active}
+                    aria-label={`${avatar.name} (${avatar.category})`}
+                    className={`group relative flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      active
+                        ? "border-accent bg-accent/10"
+                        : "border-glass-border bg-background hover:border-accent/60"
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
+                        <Check className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                    <img
+                      src={avatar.path}
+                      alt={avatar.name}
+                      loading="lazy"
+                      className="h-14 w-14 rounded-full object-cover"
+                    />
+                    <span className="line-clamp-1 text-[10px] font-medium text-primary">
+                      {avatar.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedAvatarId("")}
+                className="cursor-pointer text-xs font-medium text-secondary underline hover:text-primary"
+              >
+                Use default / Google photo instead
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelAvatar}
+                className="cursor-pointer rounded-lg border border-glass-border px-3 py-1.5 text-xs font-semibold text-secondary hover:border-accent hover:text-primary"
+              >
+                Cancel selection
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
