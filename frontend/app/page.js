@@ -92,6 +92,8 @@ export default function Home() {
   const [gamesError, setGamesError] = useState(false);
 
   const [slideIndex, setSlideIndex] = useState(0);
+  const [slideDir, setSlideDir] = useState("next");
+  const [dragOffsetX, setDragOffsetX] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const heroDragStartX = useRef(null);
   const heroDragging = useRef(false);
@@ -189,11 +191,13 @@ export default function Home() {
 
   const nextSlide = useCallback(() => {
     if (heroSlides.length <= 1) return;
+    setSlideDir("next");
     setSlideIndex((prev) => (prev + 1) % heroSlides.length);
   }, [heroSlides.length]);
 
   const prevSlide = useCallback(() => {
     if (heroSlides.length <= 1) return;
+    setSlideDir("prev");
     setSlideIndex((prev) => (prev - 1 + heroSlides.length) % heroSlides.length);
   }, [heroSlides.length]);
 
@@ -324,6 +328,7 @@ export default function Home() {
                 setHeroPaused(false);
                 heroDragStartX.current = null;
                 heroDragging.current = false;
+                setDragOffsetX(0);
               }}
               onFocus={() => setHeroPaused(true)}
               onBlur={() => setHeroPaused(false)}
@@ -332,11 +337,17 @@ export default function Home() {
                 heroDragStartX.current = e.clientX;
                 heroDragging.current = true;
               }}
+              onPointerMove={(e) => {
+                if (!heroDragging.current || heroDragStartX.current === null) return;
+                const dx = e.clientX - heroDragStartX.current;
+                setDragOffsetX(Math.max(-90, Math.min(90, dx * 0.45)));
+              }}
               onPointerUp={(e) => {
                 if (!heroDragging.current || heroDragStartX.current === null) return;
                 const dx = e.clientX - heroDragStartX.current;
                 heroDragStartX.current = null;
                 heroDragging.current = false;
+                setDragOffsetX(0);
                 if (Math.abs(dx) >= 40) {
                   if (dx < 0) nextSlide();
                   else prevSlide();
@@ -345,6 +356,7 @@ export default function Home() {
               onPointerCancel={() => {
                 heroDragStartX.current = null;
                 heroDragging.current = false;
+                setDragOffsetX(0);
               }}
               onKeyDown={(e) => {
                 if (e.key === "ArrowRight") nextSlide();
@@ -355,7 +367,17 @@ export default function Home() {
                 sideTiles.length > 0 ? "lg:col-span-8" : "lg:col-span-12"
               }`}
             >
-              <div className="relative aspect-[16/10] min-h-[280px] w-full sm:aspect-[21/9] sm:min-h-[340px]">
+              <div
+                key={slideIndex}
+                style={
+                  dragOffsetX
+                    ? { transform: `translate3d(${dragOffsetX}px, 0, 0)`, transition: "none" }
+                    : undefined
+                }
+                className={`relative aspect-[16/10] min-h-[280px] w-full sm:aspect-[21/9] sm:min-h-[340px] ${
+                  slideDir === "prev" ? "animate-hero-prev" : "animate-hero-next"
+                }`}
+              >
                 {currentSlide.imageUrl ? (
                   <img
                     src={currentSlide.imageUrl}
