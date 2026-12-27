@@ -330,46 +330,34 @@ html {
   scroll-behavior: smooth;
 }
 
-button:not(:disabled),
-[role="button"]:not([aria-disabled="true"]) {
-  transition-property: transform, background-color, border-color, color, opacity, box-shadow;
-  transition-duration: 180ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-button:not(:disabled):active,
-[role="button"]:not([aria-disabled="true"]):active {
-  transform: scale(0.98);
-}
-
 @keyframes saffronSlideNext {
   0% {
-    opacity: 0.45;
-    transform: translate3d(36px, 0, 0) scale(0.99);
+    opacity: 0.7;
+    transform: translate3d(20px, 0, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes saffronSlidePrev {
   0% {
-    opacity: 0.45;
-    transform: translate3d(-36px, 0, 0) scale(0.99);
+    opacity: 0.7;
+    transform: translate3d(-20px, 0, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-hero-next {
-  animation: saffronSlideNext 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: saffronSlideNext 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-hero-prev {
-  animation: saffronSlidePrev 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: saffronSlidePrev 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
