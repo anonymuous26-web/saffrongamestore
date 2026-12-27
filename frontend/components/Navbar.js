@@ -18,6 +18,8 @@ import {
   X,
   LogOut,
   ChevronDown,
+  Sun,
+  Moon,
   ShieldCheck,
   ShoppingBag,
   ClipboardList,
@@ -31,6 +33,8 @@ import { useCart } from "@/contexts/CartContext";
 import { fetchJsonDeduped } from "@/lib/api";
 import { matchesGameSearch, scoreGameSearch } from "@/lib/searchMatch";
 
+const THEME_KEY = "nexus-theme";
+
 const PLATFORM_LINKS = [
   { label: "Explore", href: "/explore" },
   { label: "PC", href: "/explore?platform=PC" },
@@ -43,6 +47,15 @@ const formatINR = (val) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(Number(val) || 0);
+
+function getInitialTheme() {
+  if (typeof window === "undefined") return "dark";
+  try {
+    return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
 
 export default function Navbar() {
   const {
@@ -60,6 +73,7 @@ export default function Navbar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [theme, setTheme] = useState("dark");
   const [authBusy, setAuthBusy] = useState(false);
   const [authNotice, setAuthNotice] = useState("");
 
@@ -76,8 +90,22 @@ export default function Navbar() {
   const profileRef = useRef(null);
 
   useEffect(() => {
-    document.documentElement.classList.remove("light");
-    document.documentElement.dataset.theme = "dark";
+    const initialTheme = getInitialTheme();
+    setTheme(initialTheme);
+    document.documentElement.classList.toggle("light", initialTheme === "light");
+    document.documentElement.dataset.theme = initialTheme;
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      document.documentElement.classList.toggle("light", next === "light");
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {}
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -205,6 +233,7 @@ export default function Navbar() {
     await logout?.();
   }
 
+  const isDark = theme === "dark";
   const wishlistCount = Array.isArray(currentUser?.wishlist)
     ? currentUser.wishlist.length
     : 0;
@@ -423,6 +452,14 @@ export default function Navbar() {
                     </div>
 
                     <Link
+                      href="/profile"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-primary transition hover:bg-elevated"
+                    >
+                      <User className="h-4 w-4 text-accent" />
+                      Profile
+                    </Link>
+
+                    <Link
                       href="/orders"
                       className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-primary transition hover:bg-elevated"
                     >
@@ -455,6 +492,24 @@ export default function Navbar() {
                         Admin Panel
                       </Link>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      className="flex w-full cursor-pointer items-center justify-between border-t border-glass-border px-3.5 py-2 text-left text-sm text-primary transition hover:bg-elevated"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        {isDark ? (
+                          <Moon className="h-4 w-4 text-accent" />
+                        ) : (
+                          <Sun className="h-4 w-4 text-accent" />
+                        )}
+                        Theme
+                      </span>
+                      <span className="text-xs font-semibold text-secondary">
+                        {isDark ? "Dark" : "Light"}
+                      </span>
+                    </button>
 
                     <button
                       type="button"

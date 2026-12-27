@@ -436,6 +436,50 @@ export function AuthProvider({ children }) {
     return true;
   }, []);
 
+  const updateUserProfile = useCallback(
+    async ({ displayName, photoURL } = {}) => {
+      if (!firebaseUser || !currentUser) {
+        throw new Error("Please sign in to update your profile.");
+      }
+
+      const nextName =
+        typeof displayName === "string" && displayName.trim()
+          ? displayName.trim().slice(0, 60)
+          : currentUser.displayName || "Player";
+      const nextPhoto =
+        typeof photoURL === "string" ? photoURL.trim().slice(0, 300) : currentUser.photoURL || "";
+
+      await updateProfile(firebaseUser, {
+        displayName: nextName,
+        photoURL: nextPhoto || null,
+      }).catch(() => {});
+
+      const userRef = doc(db, "users", firebaseUser.uid);
+      await setDoc(
+        userRef,
+        {
+          displayName: nextName,
+          photoURL: nextPhoto,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      setCurrentUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayName: nextName,
+              photoURL: nextPhoto,
+            }
+          : prev
+      );
+
+      return { displayName: nextName, photoURL: nextPhoto };
+    },
+    [firebaseUser, currentUser]
+  );
+
   const logout = useCallback(async () => {
     setAuthError(null);
 
@@ -551,6 +595,7 @@ export function AuthProvider({ children }) {
       registerWithEmail,
       sendPasswordReset,
       resendVerificationEmail,
+      updateUserProfile,
       logout,
       updateWishlist,
       getIdToken,
@@ -570,6 +615,7 @@ export function AuthProvider({ children }) {
       registerWithEmail,
       sendPasswordReset,
       resendVerificationEmail,
+      updateUserProfile,
       logout,
       updateWishlist,
       getIdToken,
