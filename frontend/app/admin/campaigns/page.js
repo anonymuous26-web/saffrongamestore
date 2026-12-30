@@ -368,6 +368,11 @@ export default function AdminCampaignsPage() {
               <option value="diwali">Diwali (Diyas, Rangoli &amp; Golden Sparkles)</option>
               <option value="holi">Holi (Powder Edge Accents &amp; Color Particles)</option>
               <option value="navratri">Navratri (Dandiya Border &amp; Garba Glow)</option>
+              <option value="durga_puja">Durga Puja (Laal-Paar Sada &amp; Pushpanjali)</option>
+              <option value="makar_sankranti">Makar Sankranti (Golden-Hour Parallax Kites)</option>
+              <option value="janmashtami">Janmashtami (Midnight Blue &amp; Peacock Accent)</option>
+              <option value="rama_navami">Rama Navami (Interactive Temple Bell Chime)</option>
+              <option value="easter">Easter (Warm Candlelight &amp; Pastel Gold)</option>
             </select>
           </div>
 

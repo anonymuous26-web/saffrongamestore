@@ -4,6 +4,11 @@ export const ALLOWED_FESTIVALS = [
   "diwali",
   "holi",
   "navratri",
+  "durga_puja",
+  "makar_sankranti",
+  "janmashtami",
+  "rama_navami",
+  "easter",
 ];
 
 export const ALLOWED_MODES = ["auto", "preview", "off"];
@@ -46,6 +51,41 @@ export const FESTIVAL_DEFAULTS = {
     recurring: false,
     accentPrimary: "#F59E0B",
     accentSecondary: "#D946EF",
+  },
+  durga_puja: {
+    displayName: "Durga Puja",
+    defaultGreeting: "Shubho Sharadiya from Saffron Game Store.",
+    recurring: false,
+    accentPrimary: "#DC2626",
+    accentSecondary: "#F8FAFC",
+  },
+  makar_sankranti: {
+    displayName: "Makar Sankranti",
+    defaultGreeting: "Happy Makar Sankranti & Pongal from Saffron Game Store.",
+    recurring: false,
+    accentPrimary: "#F59E0B",
+    accentSecondary: "#38BDF8",
+  },
+  janmashtami: {
+    displayName: "Janmashtami",
+    defaultGreeting: "Happy Krishna Janmashtami from Saffron Game Store.",
+    recurring: false,
+    accentPrimary: "#38BDF8",
+    accentSecondary: "#F6C445",
+  },
+  rama_navami: {
+    displayName: "Rama Navami",
+    defaultGreeting: "Happy Rama Navami from Saffron Game Store.",
+    recurring: false,
+    accentPrimary: "#FF6A00",
+    accentSecondary: "#F6C445",
+  },
+  easter: {
+    displayName: "Easter",
+    defaultGreeting: "Happy Easter from Saffron Game Store.",
+    recurring: false,
+    accentPrimary: "#FDE68A",
+    accentSecondary: "#39C982",
   },
 };
 

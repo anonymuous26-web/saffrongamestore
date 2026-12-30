@@ -259,8 +259,11 @@ export default function SeasonalBackdrop({
                 <Link
                   href={seasonal.collectionHref}
                   onClick={dismissWishPopup}
-                  className="rounded-xl px-4 py-2 text-xs font-bold text-white transition"
-                  style={{ backgroundColor: meta.accent }}
+                  className="rounded-xl px-4 py-2 text-xs font-bold transition"
+                  style={{
+                    backgroundColor: meta.accent,
+                    color: meta.accentText || "#ffffff",
+                  }}
                 >
                   Explore Offers
                 </Link>
@@ -338,6 +341,88 @@ export default function SeasonalBackdrop({
               <div
                 className="absolute -right-10 top-36 h-28 w-28 rounded-full blur-2xl"
                 style={{ backgroundColor: "rgba(6,182,212,0.16)" }}
+              />
+            </>
+          )}
+          {seasonal.festivalType === "durga_puja" && (
+            <>
+              <div
+                className="absolute inset-x-0 top-16 h-1 opacity-75"
+                style={{
+                  background:
+                    "linear-gradient(90deg, rgba(225,29,72,0.55), rgba(246,196,69,0.35) 20%, transparent 40%, transparent 60%, rgba(246,196,69,0.35) 80%, rgba(225,29,72,0.55))",
+                }}
+              />
+              <div
+                className="absolute -left-8 top-24 h-32 w-32 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(225,29,72,0.16)" }}
+              />
+              <div
+                className="absolute -right-8 top-24 h-32 w-32 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(246,196,69,0.14)" }}
+              />
+            </>
+          )}
+          {seasonal.festivalType === "makar_sankranti" && (
+            <>
+              <div
+                className="absolute right-8 top-24 h-24 w-24 rotate-45 rounded-md border opacity-25"
+                style={{
+                  borderColor: "rgba(255,106,0,0.65)",
+                  background:
+                    "linear-gradient(135deg, rgba(255,106,0,0.18), rgba(56,189,248,0.14))",
+                }}
+              />
+              <div
+                className="absolute left-10 top-32 h-16 w-16 rotate-45 rounded-sm border opacity-20"
+                style={{
+                  borderColor: "rgba(246,196,69,0.6)",
+                  background:
+                    "linear-gradient(135deg, rgba(246,196,69,0.16), transparent)",
+                }}
+              />
+            </>
+          )}
+          {seasonal.festivalType === "janmashtami" && (
+            <>
+              <div
+                className="absolute -left-10 top-24 h-36 w-36 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(16,185,129,0.16)" }}
+              />
+              <div
+                className="absolute -right-10 top-28 h-36 w-36 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(59,130,246,0.18)" }}
+              />
+            </>
+          )}
+          {seasonal.festivalType === "rama_navami" && (
+            <>
+              <div
+                className="absolute inset-x-0 top-16 h-1 opacity-75"
+                style={{
+                  background:
+                    "linear-gradient(90deg, rgba(255,122,26,0.6), rgba(246,196,69,0.4) 22%, transparent 45%, transparent 55%, rgba(246,196,69,0.4) 78%, rgba(255,122,26,0.6))",
+                }}
+              />
+              <div
+                className="absolute -left-8 top-28 h-28 w-28 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(255,122,26,0.16)" }}
+              />
+              <div
+                className="absolute -right-8 top-28 h-28 w-28 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(246,196,69,0.16)" }}
+              />
+            </>
+          )}
+          {seasonal.festivalType === "easter" && (
+            <>
+              <div
+                className="absolute -left-10 top-28 h-32 w-32 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(243,213,115,0.16)" }}
+              />
+              <div
+                className="absolute -right-10 top-32 h-32 w-32 rounded-full blur-2xl"
+                style={{ backgroundColor: "rgba(167,139,250,0.16)" }}
               />
             </>
           )}

@@ -3,7 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Gift, Copy, Check, X, Sparkles, Flame, LoaderCircle } from "lucide-react";
+import {
+  Gift,
+  Copy,
+  Check,
+  X,
+  Sparkles,
+  Flame,
+  LoaderCircle,
+  Bell,
+  Volume2,
+  VolumeX,
+  Flower2,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl, fetchJsonDeduped } from "@/lib/api";
 import {
@@ -53,6 +65,46 @@ const FESTIVAL_META = {
     defaultGreeting:
       "Happy Navratri! Unwrap your festive gift bag for a festive reward.",
   },
+  durga_puja: {
+    label: "Shubho Durga Puja",
+    badge: "Sharadiya Celebration",
+    wishBanner:
+      "Shubho Durga Puja! Celebrate Sharadiya with crimson blooms & festive offers.",
+    defaultGreeting:
+      "Shubho Bijoya! Unwrap your Sharadiya gift bag for a special reward.",
+  },
+  makar_sankranti: {
+    label: "Happy Makar Sankranti",
+    badge: "Harvest & Kite Festival",
+    wishBanner:
+      "Happy Makar Sankranti & Pongal! Soar into fresh gaming deals.",
+    defaultGreeting:
+      "Happy Makar Sankranti! Unwrap your harvest gift bag for a reward.",
+  },
+  janmashtami: {
+    label: "Happy Janmashtami",
+    badge: "Krishna Janmashtami",
+    wishBanner:
+      "Happy Janmashtami! Bask in midnight starlight & peacock-feather serenity.",
+    defaultGreeting:
+      "Hare Krishna! Unwrap your Janmashtami gift bag for a festive reward.",
+  },
+  rama_navami: {
+    label: "Happy Rama Navami",
+    badge: "Auspicious Celebration",
+    wishBanner:
+      "Happy Rama Navami! Ring the temple bell and celebrate with warm wishes.",
+    defaultGreeting:
+      "Jai Shri Ram! Unwrap your festive gift bag for a special reward.",
+  },
+  easter: {
+    label: "Happy Easter",
+    badge: "Spring Celebration",
+    wishBanner:
+      "Happy Easter! Enjoy warm golden candlelight & spring wishes from Saffron.",
+    defaultGreeting:
+      "Happy Easter! Unwrap your spring gift bag for a special reward.",
+  },
 };
 
 const INTENSITY_MULTIPLIER = {
@@ -84,6 +136,11 @@ export default function FestivalOverlay() {
   const [diyaPromptOpen, setDiyaPromptOpen] = useState(false);
   const [lightingAnim, setLightingAnim] = useState(false);
   const allDiyasLit = litDiyas.every(Boolean);
+
+  // Interactive temple bell chime & muted state (Rama Navami)
+  const audioCtxRef = useRef(null);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const [bellSwinging, setBellSwinging] = useState(false);
 
   const isAdmin = pathname?.startsWith("/admin");
 
@@ -227,6 +284,12 @@ export default function FestivalOverlay() {
       "#ffffff",
     ];
     const diwaliColors = ["#ffd700", "#ff6a00", "#ff9e00", "#fff3b0", "#ff3d71"];
+    const durgaColors = ["#e11d48", "#fffdf7", "#f6c445", "#fb7185"];
+    const sankrantiColors = ["#ff6a00", "#f6c445", "#38bdf8", "#ef4444"];
+    const janmashtamiColors = ["#10b981", "#3b82f6", "#f6c445", "#6ee7b7"];
+    const ramaColors = ["#ff7a1a", "#f6c445", "#fff1d6", "#ff9e00"];
+    const easterColors = ["#f3d573", "#a78bfa", "#fffbeb", "#fde68a"];
+    const navratriColors = ["#ff6a00", "#f6c445", "#ec4899", "#fbbf24"];
 
     const particles = [];
     const bursts = [];
@@ -260,6 +323,76 @@ export default function FestivalOverlay() {
           vrot: (Math.random() - 0.5) * 0.08,
           color: fireworkColors[i % fireworkColors.length],
           alpha: 0.8,
+        });
+      }
+    }
+
+    // Durga Puja: Crimson & shiuli petals drifting gently
+    if (theme === "durga_puja") {
+      const petalCount = Math.max(12, Math.round(count * 0.55));
+      for (let i = 0; i < petalCount; i += 1) {
+        particles.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          rx: 4 + Math.random() * 4,
+          ry: 2.2 + Math.random() * 2.5,
+          vy: 0.55 + Math.random() * 0.9,
+          vx: (Math.random() - 0.5) * 0.7,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.04,
+          color: durgaColors[i % durgaColors.length],
+          alpha: 0.55 + Math.random() * 0.3,
+        });
+      }
+    }
+
+    // Makar Sankranti: Minimal diamond kites soaring near outer sky edges
+    if (theme === "makar_sankranti") {
+      const kiteCount = isMobile ? 5 : 9;
+      for (let i = 0; i < kiteCount; i += 1) {
+        const leftLane = i % 2 === 0;
+        const x = leftLane
+          ? width * (0.04 + Math.random() * 0.18)
+          : width * (0.78 + Math.random() * 0.18);
+        particles.push({
+          x,
+          y: height * (0.14 + Math.random() * 0.65),
+          size: 10 + Math.random() * 7,
+          vx: (Math.random() - 0.5) * 0.25,
+          vy: -0.25 - Math.random() * 0.35,
+          sway: Math.random() * Math.PI * 2,
+          color: sankrantiColors[i % sankrantiColors.length],
+          alpha: 0.7,
+        });
+      }
+    }
+
+    // Janmashtami / Rama Navami / Easter / Navratri: Atmospheric rising/pulsing motes
+    if (
+      theme === "janmashtami" ||
+      theme === "rama_navami" ||
+      theme === "easter" ||
+      theme === "navratri"
+    ) {
+      const palette =
+        theme === "janmashtami"
+          ? janmashtamiColors
+          : theme === "rama_navami"
+            ? ramaColors
+            : theme === "easter"
+              ? easterColors
+              : navratriColors;
+      const moteCount = Math.max(14, Math.round(count * 0.5));
+      for (let i = 0; i < moteCount; i += 1) {
+        particles.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 1.8 + Math.random() * 2.8,
+          vy: -(0.35 + Math.random() * 0.7),
+          vx: (Math.random() - 0.5) * 0.4,
+          phase: Math.random() * Math.PI * 2,
+          color: palette[i % palette.length],
+          alpha: 0.4 + Math.random() * 0.45,
         });
       }
     }
@@ -381,6 +514,79 @@ export default function FestivalOverlay() {
             diwaliColors
           );
         }
+      } else if (theme === "durga_puja") {
+        for (const p of particles) {
+          p.y += p.vy;
+          p.x += p.vx + Math.sin(tick * 0.025 + p.rot) * 0.45;
+          p.rot += p.vrot;
+          if (p.y > height + 14) {
+            p.y = -12;
+            p.x = Math.random() * width;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (theme === "makar_sankranti") {
+        for (const p of particles) {
+          p.sway += 0.025;
+          p.x += p.vx + Math.sin(p.sway) * 0.45;
+          p.y += p.vy;
+          if (p.y < -36) {
+            p.y = height + 32;
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(Math.sin(p.sway) * 0.14);
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size);
+          ctx.lineTo(p.size * 0.78, 0);
+          ctx.lineTo(0, p.size);
+          ctx.lineTo(-p.size * 0.78, 0);
+          ctx.closePath();
+          ctx.fill();
+          // Minimal kite tail
+          ctx.strokeStyle = "rgba(255,255,255,0.35)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, p.size);
+          ctx.quadraticCurveTo(
+            Math.sin(p.sway * 2) * 8,
+            p.size + 12,
+            Math.cos(p.sway) * 6,
+            p.size + 24
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (
+        theme === "janmashtami" ||
+        theme === "rama_navami" ||
+        theme === "easter" ||
+        theme === "navratri"
+      ) {
+        for (const p of particles) {
+          p.y += p.vy;
+          p.x += p.vx + Math.sin(tick * 0.02 + p.phase) * 0.28;
+          if (p.y < -12) {
+            p.y = height + 10;
+            p.x = Math.random() * width;
+          }
+          const pulse = 0.6 + 0.4 * Math.sin(tick * 0.05 + p.phase);
+          ctx.globalAlpha = p.alpha * pulse;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // Render expanding balloon pop rings (Holi)
@@ -428,6 +634,10 @@ export default function FestivalOverlay() {
       window.removeEventListener("resize", resize);
       if (theme === "holi") {
         window.removeEventListener("click", handleGlobalClick);
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
       }
     };
   }, [effects, dismissed, isAdmin, reducedMotion]);
@@ -531,6 +741,52 @@ export default function FestivalOverlay() {
     setTimeout(() => setCopied(false), 2200);
   }
 
+  function handleRingTempleBell() {
+    setBellSwinging(true);
+    setTimeout(() => setBellSwinging(false), 700);
+    if (!reducedMotion) {
+      spawnBurstRef.current?.(96, window.innerHeight - 64, [
+        "#FF7A1A",
+        "#F6C445",
+        "#FFF1D6",
+      ]);
+    }
+    if (soundMuted || typeof window === "undefined") return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = audioCtxRef.current || new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const freqs = [528, 792, 1056];
+      freqs.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.08 / (idx + 1), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.45);
+      });
+    } catch {}
+  }
+
+  function handleOfferPushpanjali() {
+    if (typeof window === "undefined" || reducedMotion) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const palette = ["#e11d48", "#fffdf7", "#f6c445", "#fb7185"];
+    spawnBurstRef.current?.(w * 0.25, h * 0.28, palette);
+    spawnBurstRef.current?.(w * 0.5, h * 0.22, palette);
+    spawnBurstRef.current?.(w * 0.75, h * 0.28, palette);
+  }
+
   return (
     <>
       {!reducedMotion && (
@@ -544,6 +800,50 @@ export default function FestivalOverlay() {
       {/* Diwali Manual Interactive Diyas Row */}
       {effects.theme === "diwali" && (
         <DiwaliDiyaRow litDiyas={litDiyas} onLightDiya={handleLightSingleDiya} />
+      )}
+
+      {/* Rama Navami Interactive Temple Bell Control */}
+      {effects.theme === "rama_navami" && (
+        <div className="pointer-events-none fixed bottom-4 left-4 z-40 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleRingTempleBell}
+            className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-full border border-amber-500/45 bg-card/90 px-3.5 py-2 text-xs font-bold text-primary shadow-xl backdrop-blur transition hover:border-accent"
+          >
+            <Bell
+              className={`h-4 w-4 text-accent transition-transform ${
+                bellSwinging ? "rotate-12 scale-110" : ""
+              }`}
+            />
+            <span>Ring Temple Bell</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSoundMuted((prev) => !prev)}
+            aria-label={soundMuted ? "Unmute chime" : "Mute chime"}
+            className="pointer-events-auto inline-flex cursor-pointer items-center justify-center rounded-full border border-glass-border bg-card/90 p-2 text-secondary shadow-xl backdrop-blur transition hover:text-primary"
+          >
+            {soundMuted ? (
+              <VolumeX className="h-3.5 w-3.5" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5 text-accent" />
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* Durga Puja Interactive Pushpanjali Blossom Trigger */}
+      {effects.theme === "durga_puja" && (
+        <div className="pointer-events-none fixed bottom-4 left-4 z-40">
+          <button
+            type="button"
+            onClick={handleOfferPushpanjali}
+            className="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-full border border-rose-500/45 bg-card/90 px-3.5 py-2 text-xs font-bold text-primary shadow-xl backdrop-blur transition hover:border-rose-400"
+          >
+            <Flower2 className="h-4 w-4 text-rose-400" />
+            <span>Offer Pushpanjali</span>
+          </button>
+        </div>
       )}
 
       {/* Diwali Matchstick Prompt when website turns on */}
