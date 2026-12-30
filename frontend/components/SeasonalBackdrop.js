@@ -324,20 +324,60 @@ export default function SeasonalBackdrop({
           )}
 
           {/* Edge-only CSS transform particles */}
-          {particleSpecs.map((p) => (
-            <span
-              key={p.id}
-              className="saffron-seasonal-particle absolute -top-4 h-2 w-2 rounded-full"
-              style={{
-                left: `${p.leftPct}%`,
-                backgroundColor:
-                  p.id % 2 === 0 ? meta.accent : meta.secondary,
-                animationDuration: `${p.durationSec}s`,
-                animationDelay: `${p.delaySec}s`,
-                animationPlayState: tabHidden ? "paused" : "running",
-              }}
-            />
-          ))}
+          {particleSpecs.map((p) => {
+            const color = p.id % 2 === 0 ? meta.accent : meta.secondary;
+            if (seasonal.festivalType === "christmas") {
+              return (
+                <svg
+                  key={p.id}
+                  viewBox="0 0 24 24"
+                  className="saffron-seasonal-particle absolute -top-6 h-3.5 w-3.5"
+                  style={{
+                    left: `${p.leftPct}%`,
+                    color: p.id % 3 === 0 ? "#E0F2FE" : color,
+                    animationDuration: `${p.durationSec}s`,
+                    animationDelay: `${p.delaySec}s`,
+                    animationPlayState: tabHidden ? "paused" : "running",
+                  }}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1" />
+                </svg>
+              );
+            }
+            if (seasonal.festivalType === "navratri" || seasonal.festivalType === "new_year") {
+              return (
+                <span
+                  key={p.id}
+                  className="saffron-seasonal-particle absolute -top-4 h-2.5 w-2.5 rotate-45 rounded-[2px]"
+                  style={{
+                    left: `${p.leftPct}%`,
+                    backgroundColor: color,
+                    boxShadow: `0 0 8px ${color}88`,
+                    animationDuration: `${p.durationSec}s`,
+                    animationDelay: `${p.delaySec}s`,
+                    animationPlayState: tabHidden ? "paused" : "running",
+                  }}
+                />
+              );
+            }
+            return (
+              <span
+                key={p.id}
+                className="saffron-seasonal-particle absolute -top-4 h-2 w-2 rounded-full"
+                style={{
+                  left: `${p.leftPct}%`,
+                  backgroundColor: color,
+                  boxShadow: `0 0 10px ${color}99`,
+                  animationDuration: `${p.durationSec}s`,
+                  animationDelay: `${p.delaySec}s`,
+                  animationPlayState: tabHidden ? "paused" : "running",
+                }}
+              />
+            );
+          })}
         </div>
       )}
 
