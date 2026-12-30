@@ -343,6 +343,7 @@ export function AuthProvider({ children }) {
     });
 
     try {
+      enforceClientRateLimit("login", 5, 60_000, "sign-in");
       const result = await signInWithPopup(auth, provider);
 
       if (result?.user) {

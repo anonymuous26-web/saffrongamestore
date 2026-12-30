@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
-import { Package, Plus, Trash2 } from "lucide-react";
+import { Package, Plus, Trash2, Upload } from "lucide-react";
 import { db } from "@/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiUrl } from "@/lib/api";
+import { uploadAdminImageToCloudinary } from "@/lib/cloudinaryUpload";
 
 export default function AdminBundlesPage() {
   const { firebaseUser, getIdToken } = useAuth();
@@ -13,6 +14,8 @@ export default function AdminBundlesPage() {
   const [games, setGames] = useState([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [bundlePrice, setBundlePrice] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [error, setError] = useState("");
@@ -62,6 +65,7 @@ export default function AdminBundlesPage() {
         body: JSON.stringify({
           title,
           description,
+          imageUrl,
           bundlePrice: Number(bundlePrice),
           gameIds: selectedIds,
         }),
@@ -70,6 +74,7 @@ export default function AdminBundlesPage() {
       if (!res.ok) throw new Error(data.error || "Could not create bundle.");
       setTitle("");
       setDescription("");
+      setImageUrl("");
       setBundlePrice("");
       setSelectedIds([]);
       loadData();
@@ -141,6 +146,56 @@ export default function AdminBundlesPage() {
           placeholder="Short description (optional)"
           className="w-full rounded-lg border border-glass-border bg-background px-3 py-2 text-sm text-primary focus:border-accent focus:outline-none"
         />
+
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-glass-border bg-background px-3.5 py-2 text-xs font-semibold text-primary transition hover:border-accent">
+            <Upload className="h-3.5 w-3.5 text-accent" />
+            {uploadingImage ? "Uploading..." : "Upload Bundle Cover (Cloudinary)"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploadingImage}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setUploadingImage(true);
+                setError("");
+                try {
+                  const token = getIdToken
+                    ? await getIdToken()
+                    : await firebaseUser?.getIdToken();
+                  const uploaded = await uploadAdminImageToCloudinary(
+                    file,
+                    token,
+                    "saffron/bundles"
+                  );
+                  setImageUrl(uploaded);
+                } catch (err) {
+                  setError(err?.message || "Image upload failed.");
+                } finally {
+                  setUploadingImage(false);
+                }
+              }}
+            />
+          </label>
+          {imageUrl && (
+            <div className="flex items-center gap-2">
+              <img
+                src={imageUrl}
+                alt="Bundle cover preview"
+                className="h-10 w-16 rounded-md border border-glass-border object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setImageUrl("")}
+                className="text-xs text-danger hover:underline"
+              >
+                Remove
+              </button>
+            </div>
+          )}
+        </div>
 
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-secondary">
