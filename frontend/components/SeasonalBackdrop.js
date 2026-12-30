@@ -414,18 +414,6 @@ export default function SeasonalBackdrop({
               />
             </>
           )}
-          {seasonal.festivalType === "easter" && (
-            <>
-              <div
-                className="absolute -left-10 top-28 h-32 w-32 rounded-full blur-2xl"
-                style={{ backgroundColor: "rgba(243,213,115,0.16)" }}
-              />
-              <div
-                className="absolute -right-10 top-32 h-32 w-32 rounded-full blur-2xl"
-                style={{ backgroundColor: "rgba(167,139,250,0.16)" }}
-              />
-            </>
-          )}
 
           {/* Lightweight New Year once-per-session burst */}
           {seasonal.festivalType === "new_year" && nyBurstActive && (

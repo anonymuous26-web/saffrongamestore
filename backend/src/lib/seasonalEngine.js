@@ -8,7 +8,6 @@ export const ALLOWED_FESTIVALS = [
   "makar_sankranti",
   "janmashtami",
   "rama_navami",
-  "easter",
 ];
 
 export const ALLOWED_MODES = ["auto", "preview", "off"];
@@ -79,13 +78,6 @@ export const FESTIVAL_DEFAULTS = {
     recurring: false,
     accentPrimary: "#FF6A00",
     accentSecondary: "#F6C445",
-  },
-  easter: {
-    displayName: "Easter",
-    defaultGreeting: "Happy Easter from Saffron Game Store.",
-    recurring: false,
-    accentPrimary: "#FDE68A",
-    accentSecondary: "#39C982",
   },
 };
 

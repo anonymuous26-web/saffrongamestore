@@ -372,7 +372,6 @@ export default function AdminCampaignsPage() {
               <option value="makar_sankranti">Makar Sankranti (Golden-Hour Parallax Kites)</option>
               <option value="janmashtami">Janmashtami (Midnight Blue &amp; Peacock Accent)</option>
               <option value="rama_navami">Rama Navami (Interactive Temple Bell Chime)</option>
-              <option value="easter">Easter (Warm Candlelight &amp; Pastel Gold)</option>
             </select>
           </div>
 

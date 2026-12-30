@@ -80,16 +80,6 @@ export const SEASONAL_FESTIVALS = [
     accent: "#FF6A00",
     secondary: "#F6C445",
   },
-  {
-    id: "easter",
-    label: "Easter",
-    datesHint: "Configurable annual dates",
-    recurring: false,
-    defaultGreeting: "Happy Easter from Saffron Game Store.",
-    accent: "#FDE68A",
-    accentText: "#0B0B0D",
-    secondary: "#39C982",
-  },
 ];
 
 export const SEASONAL_MAP = Object.fromEntries(

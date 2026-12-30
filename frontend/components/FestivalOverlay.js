@@ -97,14 +97,6 @@ const FESTIVAL_META = {
     defaultGreeting:
       "Jai Shri Ram! Unwrap your festive gift bag for a special reward.",
   },
-  easter: {
-    label: "Happy Easter",
-    badge: "Spring Celebration",
-    wishBanner:
-      "Happy Easter! Enjoy warm golden candlelight & spring wishes from Saffron.",
-    defaultGreeting:
-      "Happy Easter! Unwrap your spring gift bag for a special reward.",
-  },
 };
 
 const INTENSITY_MULTIPLIER = {
@@ -288,7 +280,6 @@ export default function FestivalOverlay() {
     const sankrantiColors = ["#ff6a00", "#f6c445", "#38bdf8", "#ef4444"];
     const janmashtamiColors = ["#10b981", "#3b82f6", "#f6c445", "#6ee7b7"];
     const ramaColors = ["#ff7a1a", "#f6c445", "#fff1d6", "#ff9e00"];
-    const easterColors = ["#f3d573", "#a78bfa", "#fffbeb", "#fde68a"];
     const navratriColors = ["#ff6a00", "#f6c445", "#ec4899", "#fbbf24"];
 
     const particles = [];
@@ -367,11 +358,10 @@ export default function FestivalOverlay() {
       }
     }
 
-    // Janmashtami / Rama Navami / Easter / Navratri: Atmospheric rising/pulsing motes
+    // Janmashtami / Rama Navami / Navratri: Atmospheric rising/pulsing motes
     if (
       theme === "janmashtami" ||
       theme === "rama_navami" ||
-      theme === "easter" ||
       theme === "navratri"
     ) {
       const palette =
@@ -379,9 +369,7 @@ export default function FestivalOverlay() {
           ? janmashtamiColors
           : theme === "rama_navami"
             ? ramaColors
-            : theme === "easter"
-              ? easterColors
-              : navratriColors;
+            : navratriColors;
       const moteCount = Math.max(14, Math.round(count * 0.5));
       for (let i = 0; i < moteCount; i += 1) {
         particles.push({
@@ -570,7 +558,6 @@ export default function FestivalOverlay() {
       } else if (
         theme === "janmashtami" ||
         theme === "rama_navami" ||
-        theme === "easter" ||
         theme === "navratri"
       ) {
         for (const p of particles) {
