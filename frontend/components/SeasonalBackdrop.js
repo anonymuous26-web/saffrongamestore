@@ -176,8 +176,11 @@ export default function SeasonalBackdrop({
     <>
       {/* Subtle static or low-motion greeting bar on Homepage / Explore / Product */}
       <div
-        className="border-b border-glass-border bg-card/80 px-3 py-1.5 text-xs"
-        style={{ borderColor: `${meta.accent}33` }}
+        className="border-b border-glass-border bg-card/85 px-3 py-1.5 text-xs backdrop-blur-md"
+        style={{
+          borderColor: `${meta.accent}33`,
+          backgroundImage: `linear-gradient(90deg, ${meta.accent}12, transparent 40%, ${meta.secondary}10)`,
+        }}
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -239,6 +242,13 @@ export default function SeasonalBackdrop({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-10 hidden overflow-hidden md:block"
         >
+          {/* Subtle atmospheric radial bloom */}
+          <div
+            className="absolute inset-x-0 top-16 h-64 opacity-35"
+            style={{
+              background: `radial-gradient(ellipse 70% 50% at 50% 0%, ${meta.accent}24, transparent 70%)`,
+            }}
+          />
           {/* Edge corner SVG motifs */}
           {seasonal.festivalType === "christmas" && (
             <div
