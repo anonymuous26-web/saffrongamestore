@@ -3,7 +3,6 @@ import ExcelJS from "exceljs";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 import { delCachedPrefix } from "../../lib/cache.js";
 import { serializeFirestoreValue } from "../../lib/serialize.js";
 
@@ -297,15 +296,6 @@ router.patch("/adjust", async (req, res) => {
       return res.status(404).json({ error: "Variant not found." });
     }
 
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "adjust_inventory",
-      targetType: "game",
-      targetId: gameId,
-      summary: `Adjusted stock for "${result.title}" (${result.variantLabel}): ${result.previousStock} -> ${result.newStock} (${reason})`,
-    });
-
     await delCachedPrefix("games:");
     return res.json(result);
   } catch (error) {
@@ -420,14 +410,6 @@ router.post("/bulk-restock", async (req, res) => {
     }
 
     await batch.commit();
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "bulk_restock_inventory",
-      targetType: "inventory",
-      targetId: "bulk",
-      summary: `Bulk ${mode === "set" ? `set stock to ${amount}` : `added +${amount}`} on ${updatedSkus} SKUs (${reason})`,
-    });
 
     await delCachedPrefix("games:");
     return res.json({ ok: true, updatedSkus });

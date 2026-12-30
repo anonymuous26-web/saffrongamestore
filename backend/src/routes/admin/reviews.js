@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue } from "../../lib/serialize.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 
 const router = express.Router();
 
@@ -59,14 +58,6 @@ router.patch("/:reviewId", async (req, res) => {
       status,
       moderatedBy: auth.user.uid,
       moderatedAt: FieldValue.serverTimestamp(),
-    });
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "moderate_review",
-      targetType: "review",
-      targetId: reviewId,
-      summary: `Set review ${reviewId} status to ${status}`,
     });
     return res.json({ ok: true });
   } catch (error) {

@@ -2,7 +2,6 @@ import express from "express";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 import { delCachedPrefix } from "../../lib/cache.js";
 
 const router = express.Router();
@@ -130,14 +129,6 @@ router.post("/", async (req, res) => {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "create_game",
-      targetType: "game",
-      targetId: ref.id,
-      summary: `Created game "${game.title}" (₹${game.price})`,
-    });
     await delCachedPrefix("games:");
     return res.status(201).json({ ok: true, gameId: ref.id });
   } catch (error) {
@@ -193,14 +184,6 @@ router.post("/bulk", async (req, res) => {
     }
 
     await batch.commit();
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "bulk_update_games",
-      targetType: "game",
-      targetId: "bulk",
-      summary: `Bulk updated price/stock on ${updatedCount} games`,
-    });
 
     await delCachedPrefix("games:");
     return res.json({ ok: true, updatedCount });
@@ -255,14 +238,6 @@ router.patch("/", async (req, res) => {
       { ...game, updatedAt: FieldValue.serverTimestamp() },
       { merge: true }
     );
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "update_game",
-      targetType: "game",
-      targetId: gameId,
-      summary: `Updated game "${game.title}"`,
-    });
     await delCachedPrefix("games:");
     return res.json({ ok: true, gameId });
   } catch (error) {
@@ -285,14 +260,6 @@ router.delete("/", async (req, res) => {
       return res.status(400).json({ error: "Invalid game ID." });
     }
     await adminDb.collection("games").doc(gameId).delete();
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "delete_game",
-      targetType: "game",
-      targetId: gameId,
-      summary: `Deleted game ${gameId}`,
-    });
     await delCachedPrefix("games:");
     return res.json({ ok: true, gameId });
   } catch (error) {

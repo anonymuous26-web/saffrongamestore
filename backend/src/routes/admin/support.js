@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue } from "../../lib/serialize.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 
 const router = express.Router();
 
@@ -75,14 +74,6 @@ router.patch("/tickets/:ticketId", async (req, res) => {
     if (adminReply !== undefined) updates.adminReply = adminReply;
 
     await ref.update(updates);
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "update_ticket",
-      targetType: "supportTicket",
-      targetId: ticketId,
-      summary: `Updated ticket ${ticketId} (${status || "reply"})`,
-    });
     return res.json({ ok: true });
   } catch (error) {
     console.error("Admin update ticket failed:", error);

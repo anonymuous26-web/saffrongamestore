@@ -5,7 +5,6 @@ import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue, toMillis } from "../../lib/serialize.js";
 import { restoreOrderStockInTx } from "../../lib/inventory.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 import { delCachedPrefix } from "../../lib/cache.js";
 
 const router = express.Router();
@@ -447,15 +446,6 @@ router.patch("/:orderId", async (req, res) => {
         status: updatePayload.status,
       };
     });
-
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: decision === "approve" ? "verify_order" : "reject_order",
-      targetType: "order",
-      targetId: orderId,
-      summary: `${decision === "approve" ? "Verified" : "Rejected"} order ${orderId}${note ? `: ${note}` : ""}`,
-    });
     await delCachedPrefix("admin:dashboard:");
 
     return res.json({ ok: true, ...result });
@@ -503,15 +493,6 @@ router.patch("/:orderId/otp", async (req, res) => {
       "fulfillment.otp": otp,
       "fulfillment.otpUpdatedAt": Date.now(),
       updatedAt: FieldValue.serverTimestamp(),
-    });
-
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "update_order_otp",
-      targetType: "order",
-      targetId: orderId,
-      summary: `Updated delivery OTP for order ${orderId}`,
     });
 
     return res.json({ ok: true, orderId, otp });

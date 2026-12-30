@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue } from "../../lib/serialize.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 import { delCachedPrefix } from "../../lib/cache.js";
 
 const router = express.Router();
@@ -58,15 +57,6 @@ router.post("/", async (req, res) => {
       isActive: body.isActive !== false,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-    });
-
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "create_bundle",
-      targetType: "bundle",
-      targetId: ref.id,
-      summary: `Created bundle "${title}" (₹${bundlePrice}) with ${gameIds.length} games`,
     });
     await delCachedPrefix("bundles:");
 
@@ -132,14 +122,6 @@ router.delete("/:bundleId", async (req, res) => {
   const { bundleId } = req.params;
   try {
     await bundlesCol().doc(bundleId).delete();
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "delete_bundle",
-      targetType: "bundle",
-      targetId: bundleId,
-      summary: `Deleted bundle ${bundleId}`,
-    });
     await delCachedPrefix("bundles:");
     return res.json({ ok: true });
   } catch (error) {

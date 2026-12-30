@@ -2,7 +2,6 @@ import express from "express";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 
 const router = express.Router();
 const coupons = () => adminDb.collection("coupons");
@@ -226,15 +225,6 @@ router.post("/", async (req, res) => {
     const reference = coupons().doc(code);
     await reference.create(docData);
 
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "create_coupon",
-      targetType: "coupon",
-      targetId: code,
-      summary: `Created ${discountType} coupon ${code}`,
-    });
-
     const saved = await reference.get();
     return res.status(201).json({ ok: true, coupon: serialize(saved) });
   } catch (error) {
@@ -315,14 +305,6 @@ router.patch("/:code", async (req, res) => {
     }
 
     await reference.update(update);
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "update_coupon",
-      targetType: "coupon",
-      targetId: code,
-      summary: `Updated coupon ${code}`,
-    });
 
     const saved = await reference.get();
     return res.json({ ok: true, coupon: serialize(saved) });
@@ -340,14 +322,6 @@ router.delete("/:code", async (req, res) => {
   const code = normalize(req.params.code);
   try {
     await coupons().doc(code).delete();
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "delete_coupon",
-      targetType: "coupon",
-      targetId: code,
-      summary: `Deleted coupon ${code}`,
-    });
     return res.json({ ok: true });
   } catch (error) {
     console.error("Delete coupon failed:", error);

@@ -132,7 +132,6 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState(INITIAL_STATS);
   const [recentOrders, setRecentOrders] = useState([]);
   const [analytics, setAnalytics] = useState(null);
-  const [auditLogs, setAuditLogs] = useState([]);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [loading, setLoading] = useState(true);
@@ -216,20 +215,15 @@ export default function AdminDashboard() {
         if (toDate) params.set("to", toDate);
         const qs = params.toString();
 
-        const [response, auditRes] = await Promise.all([
-          fetch(apiUrl(`/api/admin/dashboard${qs ? `?${qs}` : ""}`), {
+        const response = await fetch(
+          apiUrl(`/api/admin/dashboard${qs ? `?${qs}` : ""}`),
+          {
             method: "GET",
             headers: { Authorization: `Bearer ${token}` },
             cache: "no-store",
             signal: controller.signal,
-          }),
-          fetch(apiUrl("/api/admin/dashboard/audit-logs"), {
-            method: "GET",
-            headers: { Authorization: `Bearer ${token}` },
-            cache: "no-store",
-            signal: controller.signal,
-          }).catch(() => null),
-        ]);
+          }
+        );
 
         const data = await response.json().catch(() => ({}));
 
@@ -276,10 +270,6 @@ export default function AdminDashboard() {
 
         setRecentOrders(data.recentOrders);
         setAnalytics(data.analytics || null);
-        if (auditRes?.ok) {
-          const auditData = await auditRes.json().catch(() => ({}));
-          setAuditLogs(auditData.logs || []);
-        }
         setLastUpdated(new Date());
         setError("");
       } catch (err) {
@@ -707,28 +697,6 @@ export default function AdminDashboard() {
         </section>
       )}
 
-      {/* Recent Admin Audit Log */}
-      {auditLogs.length > 0 && (
-        <section className="rounded-2xl border border-glass-border bg-card p-5">
-          <h3 className="mb-3 text-base font-bold text-primary">
-            Admin Audit Trail
-          </h3>
-          <div className="max-h-60 space-y-2 overflow-y-auto text-xs">
-            {auditLogs.slice(0, 15).map((log) => (
-              <div
-                key={log.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-glass-border bg-background px-3 py-2 text-secondary"
-              >
-                <span>
-                  <strong className="text-primary">{log.action}</strong> —{" "}
-                  {log.summary}
-                </span>
-                <span>{log.adminEmail || "Admin"}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue, toMillis } from "../../lib/serialize.js";
 import { restoreOrderStockInTx } from "../../lib/inventory.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 
 const router = express.Router();
 
@@ -164,15 +163,6 @@ router.patch("/:orderId", async (req, res) => {
         paymentStatus: approved ? "verified" : "rejected",
         status: approved ? "Verified" : "Rejected",
       };
-    });
-
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: decision === "approve" ? "verify_payment" : "reject_payment",
-      targetType: "order",
-      targetId: orderId,
-      summary: `${decision === "approve" ? "Approved" : "Rejected"} payment for ${orderId}`,
     });
 
     return res.json({ ok: true, ...result });

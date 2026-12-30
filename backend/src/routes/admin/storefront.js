@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "../../lib/firebaseAdmin.js";
 import { requireAdmin } from "../../lib/adminAuthorization.js";
 import { serializeFirestoreValue } from "../../lib/serialize.js";
-import { recordAdminAudit } from "../../lib/audit.js";
 import { delCachedPrefix } from "../../lib/cache.js";
 import {
   DEFAULT_FAQS,
@@ -381,15 +380,6 @@ router.put("/", async (req, res) => {
     await storefrontRef().set(payload, { merge: true });
     await delCachedPrefix("storefront:");
     await delCachedPrefix("marquee:");
-
-    await recordAdminAudit({
-      adminUid: auth.user.uid,
-      adminEmail: auth.user.email,
-      action: "update_storefront",
-      targetType: "config",
-      targetId: "storefront",
-      summary: `Updated storefront configuration (${Object.keys(payload).join(", ")})`,
-    });
 
     return res.json({ ok: true });
   } catch (error) {

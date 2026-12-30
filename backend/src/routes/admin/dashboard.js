@@ -169,26 +169,5 @@ router.get("/", async (req, res) => {
   }
 });
 
-// GET /api/admin/dashboard/audit-logs
-router.get("/audit-logs", async (req, res) => {
-  const auth = await requireAdmin(req);
-  if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
-
-  try {
-    const snap = await adminDb
-      .collection("adminAuditLogs")
-      .orderBy("createdAt", "desc")
-      .limit(50)
-      .get();
-    const logs = snap.docs.map((doc) => ({
-      id: doc.id,
-      ...serializeFirestoreValue(doc.data()),
-    }));
-    return res.json({ logs });
-  } catch (error) {
-    console.error("Audit logs load failed:", error);
-    return res.status(500).json({ error: "Unable to load audit logs." });
-  }
-});
 
 export default router;
