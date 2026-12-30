@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Sparkles, VolumeX, Volume2 } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import { fetchJsonDeduped } from "@/lib/api";
 import {
   SEASONAL_MAP,
@@ -68,6 +68,7 @@ export default function SeasonalBackdrop({
   const [visitorOff, setVisitorOffState] = useState(false);
   const [tabHidden, setTabHidden] = useState(false);
   const [nyBurstActive, setNyBurstActive] = useState(false);
+  const [wishPopupOpen, setWishPopupOpen] = useState(false);
 
   const isExcluded = EXCLUDED_PREFIXES.some((p) => pathname.startsWith(p));
   const isHome = pathname === "/";
@@ -141,6 +142,30 @@ export default function SeasonalBackdrop({
     }
   }, [isHome, seasonal?.festivalType, seasonal?.intensity, reducedMotion, visitorOff]);
 
+  useEffect(() => {
+    const s = seasonal;
+    if (!isHome || !s?.festivalType || !SEASONAL_MAP[s.festivalType]) {
+      setWishPopupOpen(false);
+      return;
+    }
+    try {
+      const key = `saffron_wish_popup_${s.festivalType}`;
+      if (sessionStorage.getItem(key) !== "1") {
+        setWishPopupOpen(true);
+      }
+    } catch {
+      setWishPopupOpen(true);
+    }
+  }, [isHome, seasonal]);
+
+  function dismissWishPopup() {
+    setWishPopupOpen(false);
+    if (!seasonal?.festivalType) return;
+    try {
+      sessionStorage.setItem(`saffron_wish_popup_${seasonal.festivalType}`, "1");
+    } catch {}
+  }
+
   const meta = seasonal?.festivalType
     ? SEASONAL_MAP[seasonal.festivalType]
     : null;
@@ -174,67 +199,84 @@ export default function SeasonalBackdrop({
 
   return (
     <>
-      {/* Subtle static or low-motion greeting bar on Homepage / Explore / Product */}
-      <div
-        className="border-b border-glass-border bg-card/85 px-3 py-1.5 text-xs backdrop-blur-md"
-        style={{
-          borderColor: `${meta.accent}33`,
-          backgroundImage: `linear-gradient(90deg, ${meta.accent}12, transparent 40%, ${meta.secondary}10)`,
-        }}
-      >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              className="inline-flex h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: meta.accent }}
-              aria-hidden="true"
-            />
-            <span className="truncate font-medium text-primary">
-              {greeting}
-              {seasonal.eidOccasion ? ` (${seasonal.eidOccasion})` : ""}
-            </span>
-            {seasonal.festivalType === "new_year" &&
-              seasonal.showCountdown && (
-                <NewYearCountdown targetIso={seasonal.countdownTargetIso} />
-              )}
-            {seasonal.collectionHref && (
-              <Link
-                href={seasonal.collectionHref}
-                className="ml-1 shrink-0 font-semibold underline"
-                style={{ color: meta.accent }}
-              >
-                Explore
-              </Link>
-            )}
-          </div>
-
-          {isHome && (
+      {/* Festival Wish Popup (shown once per session on homepage when a festival is active) */}
+      {isHome && wishPopupOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${meta.label} greeting`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) dismissWishPopup();
+          }}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl border bg-card p-6 text-center shadow-2xl"
+            style={{
+              borderColor: `${meta.accent}55`,
+              boxShadow: `0 20px 50px -15px ${meta.accent}40`,
+            }}
+          >
             <button
               type="button"
-              onClick={() => setVisitorMotionOff(!visitorOff)}
-              aria-pressed={visitorOff}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-glass-border px-2 py-0.5 text-[11px] text-secondary transition hover:border-accent hover:text-primary"
-              title={
-                visitorOff
-                  ? "Enable seasonal animations"
-                  : "Disable seasonal animations"
-              }
+              onClick={dismissWishPopup}
+              aria-label="Close festival greeting"
+              className="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-secondary transition hover:bg-elevated hover:text-primary"
             >
-              {visitorOff ? (
-                <>
-                  <Volume2 className="h-3 w-3" />
-                  Animations Off
-                </>
-              ) : (
-                <>
-                  <VolumeX className="h-3 w-3" />
-                  Reduce Effects
-                </>
-              )}
+              <X className="h-4 w-4" />
             </button>
-          )}
+
+            <div
+              className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border"
+              style={{
+                borderColor: `${meta.accent}44`,
+                backgroundColor: `${meta.accent}1A`,
+                color: meta.accent,
+              }}
+            >
+              <Sparkles className="h-6 w-6" />
+            </div>
+
+            <p
+              className="text-xs font-bold uppercase tracking-[0.18em]"
+              style={{ color: meta.accent }}
+            >
+              {meta.label}
+              {seasonal.eidOccasion ? ` · ${seasonal.eidOccasion}` : ""}
+            </p>
+
+            <h2 className="mt-2 text-lg font-bold text-primary">
+              {greeting}
+            </h2>
+
+            {seasonal.festivalType === "new_year" && seasonal.showCountdown && (
+              <div className="mt-3 flex justify-center">
+                <NewYearCountdown targetIso={seasonal.countdownTargetIso} />
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {seasonal.collectionHref && (
+                <Link
+                  href={seasonal.collectionHref}
+                  onClick={dismissWishPopup}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-white transition"
+                  style={{ backgroundColor: meta.accent }}
+                >
+                  Explore Offers
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={dismissWishPopup}
+                className="cursor-pointer rounded-xl bg-accent px-5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover"
+              >
+                Continue to Store
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Homepage-only edge decorative layer (non-interactive, below menus/modals) */}
       {isHome && seasonal.heroDecoration !== false && (
