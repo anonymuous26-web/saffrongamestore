@@ -44,15 +44,6 @@ export const SEASONAL_FESTIVALS = [
     accent: "#F59E0B",
     secondary: "#D946EF",
   },
-  {
-    id: "eid",
-    label: "Eid",
-    datesHint: "Configurable annual dates",
-    recurring: false,
-    defaultGreeting: "Eid Mubarak from Saffron Game Store.",
-    accent: "#14B8A6",
-    secondary: "#F6C445",
-  },
 ];
 
 export const SEASONAL_MAP = Object.fromEntries(

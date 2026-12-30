@@ -221,7 +221,6 @@ router.get("/", async (req, res) => {
             homepageParticles: true,
             showCountdown: legacyTheme === "new_year",
             countdownTargetIso: null,
-            eidOccasion: "",
             collectionHref: "",
             resolvedStatus: "active",
           }

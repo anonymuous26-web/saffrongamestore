@@ -387,9 +387,9 @@ test("Seasonal engine handles recurring Dec-Jan boundary, overlap priority, vali
     timezone: "Asia/Kolkata",
     priority: 20,
   };
-  const eidPreview = {
-    id: "eid-preview",
-    festivalType: "eid",
+  const holiPreview = {
+    id: "holi-preview",
+    festivalType: "holi",
     enabled: true,
     mode: "preview",
     startAt: "2026-11-01T00:00",
@@ -400,14 +400,14 @@ test("Seasonal engine handles recurring Dec-Jan boundary, overlap priority, vali
 
   const overlapNow = new Date("2026-11-05T10:00:00Z");
   assert.equal(
-    resolveActiveSeasonalCampaign([diwaliLow, navratriHigh, eidPreview], overlapNow)?.id,
+    resolveActiveSeasonalCampaign([diwaliLow, navratriHigh, holiPreview], overlapNow)?.id,
     "navratri-high"
   );
   assert.equal(
-    resolveActiveSeasonalCampaign([diwaliLow, navratriHigh, eidPreview], overlapNow, {
-      includePreviewId: "eid-preview",
+    resolveActiveSeasonalCampaign([diwaliLow, navratriHigh, holiPreview], overlapNow, {
+      includePreviewId: "holi-preview",
     })?.id,
-    "eid-preview"
+    "holi-preview"
   );
 
   // Validation rejects missing or inverted dates for configurable festivals

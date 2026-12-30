@@ -126,7 +126,7 @@ export function AnimatedGiftBox({ open }) {
  * Starts unlit if the user hasn't lit them yet, and glows brightly once lit
  * with the matchstick action.
  */
-export function DiwaliDiyaRow({ lit, onLight }) {
+export function DiwaliDiyaRow({ lit = false, litDiyas = null, onLight, onLightDiya }) {
   const diyaPositions = [0, 1, 2, 3, 4];
 
   return (
@@ -134,43 +134,54 @@ export function DiwaliDiyaRow({ lit, onLight }) {
       aria-label="Diwali Diyas"
       className="pointer-events-none fixed bottom-2 left-1/2 z-40 flex -translate-x-1/2 items-end gap-4 sm:gap-8"
     >
-      {diyaPositions.map((idx) => (
-        <button
-          key={idx}
-          type="button"
-          onClick={onLight}
-          title={lit ? "Diya lit for Diwali!" : "Click to light with matchstick"}
-          className={`pointer-events-auto group flex flex-col items-center transition-transform duration-300 ${
-            !lit ? "cursor-pointer hover:scale-110" : "cursor-default"
-          } ${idx === 1 || idx === 3 ? "hidden sm:flex" : "flex"}`}
-        >
-          <svg width="56" height="52" viewBox="0 0 56 52" fill="none">
-            {lit && (
-              <>
-                <ellipse cx="28" cy="18" rx="14" ry="15" fill="rgba(251,191,36,0.34)" />
-                <path
-                  d="M28 4 Q35 14 28 24 Q21 14 28 4 Z"
-                  fill="#FDE047"
-                  style={{
-                    transformOrigin: "28px 23px",
-                    animation: "nexusFlame 1.1s ease-in-out infinite",
-                  }}
-                />
-                <path d="M28 10 Q31 15 28 21 Q25 15 28 10 Z" fill="#FF6A00" />
-              </>
-            )}
-            {!lit && (
-              <line x1="28" y1="20" x2="28" y2="27" stroke="#71717A" strokeWidth="2" strokeLinecap="round" />
-            )}
-            <path
-              d="M7 27 Q28 45 49 27 L42 40 Q28 47 14 40 Z"
-              fill={lit ? "#B45309" : "#52525B"}
-              stroke={lit ? "#FBBF24" : "#A1A1AA"}
-              strokeWidth="1.6"
-            />
-          </svg>
-        </button>
-      ))}
+      {diyaPositions.map((idx) => {
+        const isLit = Array.isArray(litDiyas) ? Boolean(litDiyas[idx]) : Boolean(lit);
+        return (
+          <button
+            key={idx}
+            type="button"
+            onClick={(e) => {
+              if (onLightDiya) {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onLightDiya(idx, rect);
+              } else if (onLight) {
+                onLight();
+              }
+            }}
+            aria-label={`Diya ${idx + 1} ${isLit ? "lit" : "unlit — click to light manually"}`}
+            title={isLit ? "Diya lit for Diwali!" : "Click to light this diya manually"}
+            className={`pointer-events-auto group flex flex-col items-center transition-transform duration-300 ${
+              !isLit ? "cursor-pointer hover:scale-110" : "cursor-default"
+            } ${idx === 1 || idx === 3 ? "hidden sm:flex" : "flex"}`}
+          >
+            <svg width="56" height="52" viewBox="0 0 56 52" fill="none">
+              {isLit && (
+                <>
+                  <ellipse cx="28" cy="18" rx="14" ry="15" fill="rgba(251,191,36,0.34)" />
+                  <path
+                    d="M28 4 Q35 14 28 24 Q21 14 28 4 Z"
+                    fill="#FDE047"
+                    style={{
+                      transformOrigin: "28px 23px",
+                      animation: "nexusFlame 1.1s ease-in-out infinite",
+                    }}
+                  />
+                  <path d="M28 10 Q31 15 28 21 Q25 15 28 10 Z" fill="#FF6A00" />
+                </>
+              )}
+              {!isLit && (
+                <line x1="28" y1="20" x2="28" y2="27" stroke="#71717A" strokeWidth="2" strokeLinecap="round" />
+              )}
+              <path
+                d="M7 27 Q28 45 49 27 L42 40 Q28 47 14 40 Z"
+                fill={isLit ? "#B45309" : "#52525B"}
+                stroke={isLit ? "#FBBF24" : "#A1A1AA"}
+                strokeWidth="1.6"
+              />
+            </svg>
+          </button>
+        );
+      })}
     </div>
   );
 }

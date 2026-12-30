@@ -4,7 +4,6 @@ export const ALLOWED_FESTIVALS = [
   "diwali",
   "holi",
   "navratri",
-  "eid",
 ];
 
 export const ALLOWED_MODES = ["auto", "preview", "off"];
@@ -47,13 +46,6 @@ export const FESTIVAL_DEFAULTS = {
     recurring: false,
     accentPrimary: "#F59E0B",
     accentSecondary: "#D946EF",
-  },
-  eid: {
-    displayName: "Eid",
-    defaultGreeting: "Eid Mubarak from Saffron Game Store.",
-    recurring: false,
-    accentPrimary: "#14B8A6",
-    accentSecondary: "#F6C445",
   },
 };
 
@@ -240,10 +232,6 @@ export function normalizeCampaign(raw = {}, idx = 0) {
     announcementDecoration: raw.announcementDecoration !== false,
     homepageParticles: raw.homepageParticles !== false,
     showCountdown: festivalType === "new_year" && Boolean(raw.showCountdown),
-    eidOccasion:
-      festivalType === "eid"
-        ? String(raw.eidOccasion || "").trim().slice(0, 60)
-        : "",
     collectionHref: String(raw.collectionHref || "").trim().slice(0, 200),
   };
 }

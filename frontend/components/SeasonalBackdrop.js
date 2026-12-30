@@ -242,7 +242,6 @@ export default function SeasonalBackdrop({
               style={{ color: meta.accent }}
             >
               {meta.label}
-              {seasonal.eidOccasion ? ` · ${seasonal.eidOccasion}` : ""}
             </p>
 
             <h2 className="mt-2 text-lg font-bold text-primary">
@@ -328,20 +327,6 @@ export default function SeasonalBackdrop({
                 opacity: 0.5,
               }}
             />
-          )}
-
-          {seasonal.festivalType === "eid" && (
-            <svg
-              viewBox="0 0 64 64"
-              className="absolute right-6 top-24 h-12 w-12 opacity-75"
-              fill="none"
-            >
-              <path
-                d="M38 14a18 18 0 1 0 14 28 14 14 0 1 1-14-28z"
-                fill="#F6C445"
-              />
-              <circle cx="48" cy="20" r="2.5" fill="#14B8A6" />
-            </svg>
           )}
 
           {seasonal.festivalType === "holi" && (

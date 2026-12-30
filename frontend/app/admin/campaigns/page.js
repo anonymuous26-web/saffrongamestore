@@ -368,7 +368,6 @@ export default function AdminCampaignsPage() {
               <option value="diwali">Diwali (Diyas, Rangoli &amp; Golden Sparkles)</option>
               <option value="holi">Holi (Powder Edge Accents &amp; Color Particles)</option>
               <option value="navratri">Navratri (Dandiya Border &amp; Garba Glow)</option>
-              <option value="eid">Eid (Crescent, Stars &amp; Lanterns)</option>
             </select>
           </div>
 
@@ -583,7 +582,7 @@ export default function AdminCampaignsPage() {
               Scheduled Seasonal Effects
             </h2>
             <p className="text-xs text-secondary">
-              Schedule Christmas, New Year, Diwali, Holi, Navratri, or Eid with
+              Schedule Christmas, New Year, Diwali, Holi, or Navratri with
               priority overlap resolution and admin-only preview.
             </p>
           </div>
@@ -621,7 +620,6 @@ export default function AdminCampaignsPage() {
                       announcementDecoration: true,
                       homepageParticles: true,
                       showCountdown: false,
-                      eidOccasion: "",
                       collectionHref: "",
                       status: "preview",
                     },
@@ -827,22 +825,6 @@ export default function AdminCampaignsPage() {
                       />
                     </div>
                   </div>
-
-                  {camp.festivalType === "eid" && (
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold uppercase text-secondary">
-                        Eid Occasion (Optional)
-                      </label>
-                      <input
-                        value={camp.eidOccasion || ""}
-                        onChange={(e) =>
-                          updateCamp({ eidOccasion: e.target.value })
-                        }
-                        placeholder="e.g. Eid al-Fitr or Eid al-Adha"
-                        className="w-full rounded-lg border border-glass-border bg-card px-2.5 py-2 text-xs text-primary sm:max-w-xs"
-                      />
-                    </div>
-                  )}
 
                   <div className="flex flex-wrap gap-4 pt-1 text-xs text-primary">
                     {isRecurringCapable && (

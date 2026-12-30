@@ -45,6 +45,14 @@ const FESTIVAL_META = {
     defaultGreeting:
       "Shubh Deepavali! Unwrap your festive gift bag for a Diwali reward.",
   },
+  navratri: {
+    label: "Happy Navratri",
+    badge: "Festival of Nine Nights",
+    wishBanner:
+      "Happy Navratri! Celebrate nine nights of devotion and color.",
+    defaultGreeting:
+      "Happy Navratri! Unwrap your festive gift bag for a festive reward.",
+  },
 };
 
 const INTENSITY_MULTIPLIER = {
@@ -61,7 +69,6 @@ export default function FestivalOverlay() {
 
   const [effects, setEffects] = useState(null);
   const [dismissed, setDismissed] = useState(false);
-  const [wishDismissed, setWishDismissed] = useState(false);
   const [giftModalOpen, setGiftModalOpen] = useState(false);
   const [giftOpened, setGiftOpened] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -72,10 +79,11 @@ export default function FestivalOverlay() {
   const [claimingGift, setClaimingGift] = useState(false);
   const [claimError, setClaimError] = useState("");
 
-  // Diwali interactive diya lighting state
-  const [diyasLit, setDiyasLit] = useState(false);
+  // Diwali manual per-diya lighting state
+  const [litDiyas, setLitDiyas] = useState([false, false, false, false, false]);
   const [diyaPromptOpen, setDiyaPromptOpen] = useState(false);
   const [lightingAnim, setLightingAnim] = useState(false);
+  const allDiyasLit = litDiyas.every(Boolean);
 
   const isAdmin = pathname?.startsWith("/admin");
 
@@ -101,9 +109,16 @@ export default function FestivalOverlay() {
             setDismissed(true);
           }
           if (fe.theme === "diwali") {
-            const alreadyLit = sessionStorage.getItem("nexus_diwali_lit") === "1";
-            setDiyasLit(alreadyLit);
-            if (!alreadyLit) {
+            const savedList = sessionStorage.getItem("nexus_diwali_lit_list");
+            if (savedList) {
+              const parsed = JSON.parse(savedList);
+              if (Array.isArray(parsed) && parsed.length === 5) {
+                setLitDiyas(parsed.map(Boolean));
+                if (!parsed.every(Boolean)) {
+                  setDiyaPromptOpen(true);
+                }
+              }
+            } else {
               setDiyaPromptOpen(true);
             }
           }
@@ -117,15 +132,34 @@ export default function FestivalOverlay() {
     };
   }, [isAdmin, pathname]);
 
-  const handleLightDiyas = useCallback(() => {
-    if (diyasLit) return;
+  const handleLightSingleDiya = useCallback((idx, rect) => {
+    setLitDiyas((prev) => {
+      if (prev[idx]) return prev;
+      const next = prev.map((v, i) => (i === idx ? true : v));
+      try {
+        sessionStorage.setItem("nexus_diwali_lit_list", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    if (typeof window !== "undefined" && spawnBurstRef.current && rect) {
+      spawnBurstRef.current(
+        rect.left + rect.width / 2,
+        rect.top + 14,
+        ["#ffd700", "#ff6a00", "#ff9e00", "#fff3b0"]
+      );
+    }
+  }, []);
+
+  const handleLightAllDiyas = useCallback(() => {
+    if (allDiyasLit) return;
     setLightingAnim(true);
     setTimeout(() => {
-      setDiyasLit(true);
+      const next = [true, true, true, true, true];
+      setLitDiyas(next);
       setLightingAnim(false);
       setDiyaPromptOpen(false);
       try {
-        sessionStorage.setItem("nexus_diwali_lit", "1");
+        sessionStorage.setItem("nexus_diwali_lit_list", JSON.stringify(next));
       } catch {}
       if (typeof window !== "undefined" && spawnBurstRef.current) {
         spawnBurstRef.current(window.innerWidth * 0.5, window.innerHeight * 0.35, [
@@ -136,7 +170,7 @@ export default function FestivalOverlay() {
         ]);
       }
     }, 550);
-  }, [diyasLit]);
+  }, [allDiyasLit]);
 
   useEffect(() => {
     if (
@@ -255,20 +289,20 @@ export default function FestivalOverlay() {
     // Holi: Burst a water balloon + gulal splash ONLY when user clicks on the page
     const spawnBalloonBurst = (x, y) => {
       const color = holiColors[Math.floor(Math.random() * holiColors.length)];
-      rings.push({ x, y, r: 6, maxR: 46, color, alpha: 0.9 });
-      const dropCount = isMobile ? 22 : 34;
+      rings.push({ x, y, r: 8, maxR: 58, color, alpha: 0.95 });
+      const dropCount = isMobile ? 26 : 42;
       for (let i = 0; i < dropCount; i += 1) {
         const angle = Math.random() * Math.PI * 2;
-        const speed = 1.5 + Math.random() * 4.5;
+        const speed = 1.8 + Math.random() * 5.2;
         bursts.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.8,
           life: 1,
-          decay: 0.018 + Math.random() * 0.015,
-          color: holiColors[Math.floor(Math.random() * holiColors.length)],
-          r: 2.5 + Math.random() * 3.5,
+          decay: 0.016 + Math.random() * 0.014,
+          color: i % 3 === 0 ? color : holiColors[Math.floor(Math.random() * holiColors.length)],
+          r: 2.5 + Math.random() * 4.2,
         });
       }
     };
@@ -507,33 +541,13 @@ export default function FestivalOverlay() {
         />
       )}
 
-      {/* Wish Banner for every active festival */}
-      {!wishDismissed && (
-        <div className="pointer-events-none fixed left-1/2 top-20 z-40 w-[92%] max-w-xl -translate-x-1/2">
-          <div className="pointer-events-auto flex items-center justify-between gap-3 rounded-full border border-accent/40 bg-card/90 px-4 py-2 text-xs font-semibold text-primary shadow-xl backdrop-blur-md">
-            <span className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-accent" />
-              <span>{effects.greetingText || meta.wishBanner}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setWishDismissed(true)}
-              aria-label="Dismiss wish banner"
-              className="cursor-pointer rounded-full p-0.5 text-secondary transition hover:bg-elevated hover:text-primary"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Diwali Interactive Diyas & Lamps Row */}
+      {/* Diwali Manual Interactive Diyas Row */}
       {effects.theme === "diwali" && (
-        <DiwaliDiyaRow lit={diyasLit} onLight={handleLightDiyas} />
+        <DiwaliDiyaRow litDiyas={litDiyas} onLightDiya={handleLightSingleDiya} />
       )}
 
       {/* Diwali Matchstick Prompt when website turns on */}
-      {effects.theme === "diwali" && diyaPromptOpen && !diyasLit && (
+      {effects.theme === "diwali" && diyaPromptOpen && !allDiyasLit && (
         <div
           role="dialog"
           aria-modal="true"
@@ -561,19 +575,25 @@ export default function FestivalOverlay() {
               Light Up the Diyas!
             </h2>
             <p className="mt-1.5 text-xs text-secondary">
-              Use the matchstick to light up all the Diwali diyas &amp; lamps
-              across Nexus.
+              Click each diya along the bottom to light it manually — or light them all together.
             </p>
 
-            <div className="mt-5 flex items-center justify-center gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={handleLightDiyas}
+                onClick={() => setDiyaPromptOpen(false)}
+                className="cursor-pointer rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20"
+              >
+                Light Manually
+              </button>
+              <button
+                type="button"
+                onClick={handleLightAllDiyas}
                 disabled={lightingAnim}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-bold text-white transition hover:bg-accent-hover disabled:opacity-60"
               >
                 <Flame className="h-4 w-4" />
-                {lightingAnim ? "Lighting Diyas..." : "Light Up with Matchstick"}
+                {lightingAnim ? "Lighting..." : "Light All"}
               </button>
             </div>
           </div>
